@@ -1,54 +1,35 @@
-/**
- * Reads an environment variable without assuming `process` exists.
- * Browser bundles without a process shim would otherwise throw on import.
- */
+/** Reads an env variable without assuming `process` exists, so browser bundles without a shim don't throw. */
 function getEnv(name: string): string | undefined {
   if (typeof process === "undefined" || !process.env) return undefined;
   return process.env[name];
 }
 
-/**
- * Detects if we're running in a development environment
- */
+/** True unless `NODE_ENV` is `production`. */
 export function isDevelopment(): boolean {
   return getEnv("NODE_ENV") !== "production";
 }
 
-/**
- * Detects if we're running in a production environment
- */
+/** True when `NODE_ENV` is `production`. */
 export function isProduction(): boolean {
   return getEnv("NODE_ENV") === "production";
 }
 
-/**
- * Detects if we're running in a Node.js environment
- */
 export function isNode(): boolean {
   return typeof process !== "undefined" &&
          process.versions !== undefined &&
          typeof process.versions.node === "string";
 }
 
-/**
- * Detects if we're running in a browser environment
- */
 export function isBrowser(): boolean {
   return typeof globalThis !== "undefined" &&
          "window" in globalThis &&
          "document" in globalThis;
 }
 
-/**
- * Detects if we're running in Deno
- */
 export function isDeno(): boolean {
   return typeof (globalThis as { Deno?: unknown }).Deno !== "undefined";
 }
 
-/**
- * Gets the current runtime environment
- */
 export function getRuntimeEnvironment(): "node" | "browser" | "deno" | "unknown" {
   // Deno ships a `process` shim, so it must be checked before Node.
   if (isDeno()) return "deno";
@@ -57,44 +38,18 @@ export function getRuntimeEnvironment(): "node" | "browser" | "deno" | "unknown"
   return "unknown";
 }
 
-/**
- * Checks if the current terminal/environment supports colors
- */
+/** Whether the current output stream is likely to render ANSI colors. */
 export function supportsColor(): boolean {
-  // In browser, always return false for now
   if (isBrowser()) return false;
+  if (!isNode()) return true;
 
-  // In Node.js, check various environment variables
-  if (isNode()) {
-    // Check if NO_COLOR is set (universal way to disable colors)
-    if (getEnv("NO_COLOR")) return false;
+  if (getEnv("NO_COLOR")) return false;
+  if (getEnv("FORCE_COLOR")) return true;
 
-    // Check if FORCE_COLOR is set
-    if (getEnv("FORCE_COLOR")) return true;
-
-    // Check if we're in a TTY
-    if (process.stdout && typeof process.stdout.isTTY === "boolean") {
-      return process.stdout.isTTY;
-    }
-
-    // Check common terminal environment variables
-    const term = getEnv("TERM");
-    if (term === "dumb") return false;
-    if (term && (term.includes("color") || term.includes("256"))) return true;
-
-    // Check for common CI environments that support colors
-    const ci = getEnv("CI");
-    if (ci && (
-      getEnv("GITHUB_ACTIONS") ||
-      getEnv("GITLAB_CI") ||
-      getEnv("CIRCLECI") ||
-      getEnv("TRAVIS")
-    )) {
-      return true;
-    }
+  if (process.stdout && typeof process.stdout.isTTY === "boolean") {
+    return process.stdout.isTTY;
   }
 
-  // Default to true for Deno and unknown environments
-  return true;
+  // No TTY flag (e.g. some CI runners): assume colors unless the terminal is dumb.
+  return getEnv("TERM") !== "dumb";
 }
-
