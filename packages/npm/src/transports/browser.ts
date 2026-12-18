@@ -1,6 +1,7 @@
 import type { BrowserTransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry } from '../types/config.js';
 import { BaseTransport } from '../core/transport.js';
+import { toIsoString } from '../utils/time.js';
 
 interface StoredLogEntry {
   timestamp: string;
@@ -54,7 +55,7 @@ export class BrowserTransport extends BaseTransport {
       const logs: StoredLogEntry[] = existing ? JSON.parse(existing) : [];
 
       logs.push({
-        timestamp: entry.timestamp.toISOString(),
+        timestamp: toIsoString(entry.timestamp),
         level: entry.level,
         message: entry.message,
         context: entry.context,

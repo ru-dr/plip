@@ -1,4 +1,5 @@
 import type { FormattedLogEntry } from '../types/config.js';
+import { toIsoString } from '../utils/time.js';
 
 export interface TextFormatterOptions {
   includeTimestamp?: boolean;
@@ -46,13 +47,13 @@ export class TextFormatter {
   private formatTimestamp(timestamp: Date): string {
     switch (this.options.timestampFormat) {
       case 'iso':
-        return timestamp.toISOString();
+        return toIsoString(timestamp);
       case 'local':
         return timestamp.toLocaleString();
       case 'time':
         return timestamp.toLocaleTimeString();
       default:
-        return timestamp.toISOString();
+        return toIsoString(timestamp);
     }
   }
 

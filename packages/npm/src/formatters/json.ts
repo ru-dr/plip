@@ -1,4 +1,5 @@
 import type { FormattedLogEntry } from '../types/config.js';
+import { toIsoString } from '../utils/time.js';
 
 export interface JsonFormatterOptions {
   includeTimestamp?: boolean;
@@ -27,7 +28,7 @@ export class JsonFormatter {
     const output: Record<string, any> = {};
 
     if (this.options.includeTimestamp) {
-      output.timestamp = entry.timestamp.toISOString();
+      output.timestamp = toIsoString(entry.timestamp);
     }
 
     if (this.options.includeLevel) {

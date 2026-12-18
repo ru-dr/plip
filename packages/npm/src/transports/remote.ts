@@ -1,6 +1,7 @@
 import type { RemoteTransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry } from '../types/config.js';
 import { BaseTransport } from '../core/transport.js';
+import { toIsoString } from '../utils/time.js';
 
 const DEFAULT_BATCH_SIZE = 10;
 const DEFAULT_FLUSH_INTERVAL = 5000;
@@ -32,7 +33,7 @@ export class RemoteTransport extends BaseTransport {
     const config = this.config as RemoteTransportConfig;
 
     this.batch.push({
-      timestamp: entry.timestamp.toISOString(),
+      timestamp: toIsoString(entry.timestamp),
       level: entry.level,
       message: entry.message,
       context: entry.context,

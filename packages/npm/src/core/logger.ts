@@ -6,6 +6,7 @@ import { meetsMinLevel } from './levels.js';
 import { JsonFormatter } from '../formatters/json.js';
 import { highlightStringifiedJson } from '../utils/colors.js';
 import { isDevelopment } from '../utils/env.js';
+import { toIsoString } from '../utils/time.js';
 
 const RESOLVED: Promise<void> = Promise.resolve();
 
@@ -75,7 +76,7 @@ export class PlipLogger implements Logger {
   }
 
   private formatMessage(level: LogLevel, message: string, timestamp: Date): string {
-    const prefix = this.config.enableTimestamp ? `${timestamp.toISOString()} ` : '';
+    const prefix = this.config.enableTimestamp ? `${toIsoString(timestamp)} ` : '';
     const levelText = `[${level.toUpperCase()}]`;
 
     if (!this.config.enableColors) {
