@@ -77,7 +77,11 @@ plip.info("User profile:", {
 [INFO] User profile: {
   "name": "Alex Developer",
   "age": 28,
-  "skills": ["TypeScript", "Node.js", "React"],
+  "skills": [
+    "TypeScript",
+    "Node.js",
+    "React"
+  ],
   "active": true
 }
 ```
@@ -139,9 +143,13 @@ Customize Plip to fit your needs:
 | `silent` | `boolean` | `false` | Suppress all output |
 | `enableColors` | `boolean` | `auto-detect` | Use colorized output |
 | `enableSyntaxHighlighting` | `boolean` | `true` | Highlight object syntax |
-| `devOnly` | `boolean` | `auto-detect` | Only log in development |
+| `devOnly` | `boolean` | `false` | Only log in development |
 | `enabledLevels` | `LogLevel[]` | `all` | Array of levels to enable |
 | `minLevel` | `LogLevel` | `undefined` | Severity threshold - levels ranked below it are dropped |
+| `enableTimestamp` | `boolean` | `false` | Prefix lines with an ISO-8601 timestamp; adds `timestamp` to structured output |
+| `enableStructuredOutput` | `boolean` | `false` | Print one JSON record per entry instead of the text line |
+| `includeRequestId` | `boolean` | `false` | Add a `requestId` to each entry |
+| `includeContext` | `boolean` | `true` | Merge the logger's context into each entry's fields |
 | `onError` | `LogErrorHandler` | `console.error` | Called when a transport throws or rejects |
 | `theme` | `Partial<PlipTheme>` | `default` | Custom colors |
 
@@ -188,6 +196,25 @@ const prodLogger = plip.levels('warn', 'error').withColors(false);
 
 `logger.flush()` returns a promise that resolves once every attached transport has drained - useful before a process exits.
 
+Level methods (`info`, `error`, ...) return a `Promise<void>` that resolves once asynchronous transports have finished with the entry; you don't need to await them. `error` and `warn` are printed to stderr, the other levels to stdout.
+
+### Structured Output
+
+With `enableStructuredOutput: true`, each entry is printed as one JSON record instead of the colored text line. The text arguments form `message`, plain objects (and the logger's context) become top-level fields, and `Error` arguments go to `err`:
+
+```typescript
+const logger = createPlip({ enableStructuredOutput: true, enableTimestamp: true })
+  .withContext({ service: "checkout" });
+
+logger.error("payment failed", { orderId: 1234 }, new Error("card declined"));
+```
+
+```
+{"timestamp":"2026-12-18T05:50:35.631Z","level":"error","message":"payment failed","service":"checkout","orderId":1234,"err":{"name":"Error","message":"card declined","stack":"Error: card declined\n    at …"}}
+```
+
+`FileTransport` (json), `RemoteTransport` and `BrowserTransport` write the same record. Upgrading from 2.x? See [Migrating from 2.x to 3.0](./docs/guide/migration-v3.md).
+
 ## Examples
 
 ### Basic Logging
@@ -214,15 +241,28 @@ const apiLogger = plip.withContext({ scope: "api", version: "v1" });
 
 // All logs will include the context automatically
 authLogger.info("User login attempt", { userId: 123, method: "oauth" });
-// Output: [INFO] User login attempt {"scope":"auth","userId":123,"method":"oauth"}
+// [INFO] User login attempt {
+//   "scope": "auth",
+//   "userId": 123,
+//   "method": "oauth"
+// }
 
 dbLogger.warn("Connection pool high usage", { activeConnections: 45 });
-// Output: [WARN] Connection pool high usage {"scope":"database","pool":"primary","activeConnections":45}
+// [WARN] Connection pool high usage {
+//   "scope": "database",
+//   "pool": "primary",
+//   "activeConnections": 45
+// }
 
 // Context can be chained and extended
 const requestLogger = apiLogger.withContext({ requestId: "req-789" });
 requestLogger.error("Request processing failed", { endpoint: "/users" });
-// Output: [ERROR] Request processing failed {"scope":"api","version":"v1","requestId":"req-789","endpoint":"/users"}
+// [ERROR] Request processing failed {
+//   "scope": "api",
+//   "version": "v1",
+//   "requestId": "req-789",
+//   "endpoint": "/users"
+// }
 ```
 
 ### Environment-Specific Logging
@@ -295,13 +335,17 @@ plip.info("Hello world!"); // [INFO] Hello world!
 // Explicit SSR logger (optimized for servers)
 const serverLogger = createSSRLogger();
 serverLogger.info("Server started", { port: 3000 }); 
-// Output: 2025-01-01T00:00:00.000Z [INFO] Server started {"port":3000}
+// 2026-12-18T05:54:49.778Z [INFO] Server started {
+//   "port": 3000
+// }
 // (SSR enables timestamps by default)
 
 // Explicit CSR logger (optimized for browsers) 
 const clientLogger = createCSRLogger();
 clientLogger.success("User logged in", { userId: 123 });
-// Output: [SUCCESS] User logged in {"userId":123}
+// [SUCCESS] User logged in {
+//   "userId": 123
+// }
 ```
 
 ### Key Differences
@@ -398,12 +442,9 @@ import { createPlip } from '@ru-dr/plip';
 
 const logger = createPlip();
 
-process.on('uncaughtException', (error) => {
-  logger.error('Uncaught Exception:', {
-    message: error.message,
-    stack: error.stack,
-    timestamp: new Date().toISOString()
-  });
+process.on('uncaughtException', async (error) => {
+  logger.error('Uncaught Exception:', error);
+  await logger.flush();
   process.exit(1);
 });
 
@@ -423,6 +464,7 @@ Explore our comprehensive documentation to master Plip Logger:
 - [Configuration](./docs/guide/configuration.md) - Customize Plip to your needs  
 - [SSR vs CSR](./docs/guide/ssr-csr.md) - Server-side and client-side optimized configurations
 - [Best Practices](./docs/guide/best-practices.md) - Write better logs
+- [Migrating to 3.0](./docs/guide/migration-v3.md) - Breaking changes from 2.x
 
 ### **Examples & Patterns**
 - [Custom Loggers](./docs/examples/custom-loggers.md) - **Context-aware logging** and advanced patterns
