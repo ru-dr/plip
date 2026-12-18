@@ -3,7 +3,6 @@ import type { LogLevel, PlipConfig, ResolvedPlipConfig, PlipTheme, FormattedLogE
 import type { Transport } from '../types/transport.js';
 import { TransportManager } from './transport.js';
 import { meetsMinLevel } from './levels.js';
-import { JsonFormatter } from '../formatters/json.js';
 import { highlightStringifiedJson } from '../utils/colors.js';
 import { isDevelopment } from '../utils/env.js';
 import { toIsoString } from '../utils/time.js';
@@ -19,7 +18,6 @@ function randomId(): string {
 }
 
 export class PlipLogger implements Logger {
-  private static readonly jsonFormatter = new JsonFormatter({ pretty: false });
 
   private config: ResolvedPlipConfig;
   private theme: PlipTheme;
@@ -161,6 +159,21 @@ export class PlipLogger implements Logger {
     return [plain, highlighted];
   }
 
+  /** `,"context":{...}` serialized once: context is fixed per instance. */
+  private contextJson: string | undefined;
+
+  /**
+   * Byte-identical to `JsonFormatter.format` with default options, built by
+   * concatenation so the fixed context is not re-serialized on every call.
+   */
+  private formatJsonLine(entry: FormattedLogEntry): string {
+    this.contextJson ??= entry.context ? ',"context":' + JSON.stringify(entry.context) : '';
+    let line = '{"timestamp":"' + toIsoString(entry.timestamp) + '","level":"' + entry.level +
+      '","message":' + JSON.stringify(entry.message) + this.contextJson;
+    if (entry.requestId) line += ',"requestId":' + JSON.stringify(entry.requestId);
+    return line + '}';
+  }
+
   private buildEntry(level: LogLevel, args: any[]): FormattedLogEntry {
     // Context is folded into the trailing plain object when there is one, so
     // callers get a single merged payload rather than two objects.
@@ -170,10 +183,8 @@ export class PlipLogger implements Logger {
       const lastArg = args[lastArgIndex];
 
       if (lastArg && typeof lastArg === 'object' && lastArg.constructor === Object) {
-        processedArgs = [
-          ...args.slice(0, lastArgIndex),
-          { ...this.context, ...lastArg }
-        ];
+        processedArgs = args.slice();
+        processedArgs[lastArgIndex] = { ...this.context, ...lastArg };
       } else {
         processedArgs = [...args, this.context];
       }
@@ -204,7 +215,7 @@ export class PlipLogger implements Logger {
     // Structured output replaces the human-readable rendering so log
     // aggregators receive one JSON object per line.
     if (this.config.enableStructuredOutput) {
-      entry.formattedMessage = PlipLogger.jsonFormatter.format(entry);
+      entry.formattedMessage = this.formatJsonLine(entry);
     } else {
       entry.formattedMessage = this.formatMessage(level, highlighted, timestamp);
     }
