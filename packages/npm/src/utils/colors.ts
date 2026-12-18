@@ -112,12 +112,12 @@ export function hasColors(text: string): boolean {
 
 /** Token colors shared by both JSON highlighters. */
 const JSON_PALETTE = {
-  key: FG_CODES.blue,
-  string: FG_CODES.green,
-  boolean: FG_CODES.magenta,
-  null: FG_CODES.red,
-  number: FG_CODES.yellow,
-} as const;
+  key: 'blue',
+  string: 'green',
+  boolean: 'magenta',
+  null: 'red',
+  number: 'yellow',
+} as const satisfies Record<string, FgName>;
 
 /** Highlights `code` when it is JSON; other languages are returned unchanged. */
 export function highlightCode(code: string, language?: string): string {
@@ -136,29 +136,21 @@ export function highlightCode(code: string, language?: string): string {
 const JSON_TOKEN =
   /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g;
 
-const paint = {
-  key: sgr(JSON_PALETTE.key, 39),
-  string: sgr(JSON_PALETTE.string, 39),
-  boolean: sgr(JSON_PALETTE.boolean, 39),
-  null: sgr(JSON_PALETTE.null, 39),
-  number: sgr(JSON_PALETTE.number, 39),
-};
-
 function highlightJson(json: string): string {
   return json.replace(JSON_TOKEN, (match, _token, colon) => {
-    if (colon !== undefined) return paint.key(match);
-    if (match.startsWith('"')) return paint.string(match);
-    if (match === 'true' || match === 'false') return paint.boolean(match);
-    if (match === 'null') return paint.null(match);
-    return paint.number(match);
+    if (colon !== undefined) return fg[JSON_PALETTE.key](match);
+    if (match.startsWith('"')) return fg[JSON_PALETTE.string](match);
+    if (match === 'true' || match === 'false') return fg[JSON_PALETTE.boolean](match);
+    if (match === 'null') return fg[JSON_PALETTE.null](match);
+    return fg[JSON_PALETTE.number](match);
   });
 }
 
-const KEY_OPEN = sgrSeq(JSON_PALETTE.key);
-const STRING_OPEN = sgrSeq(JSON_PALETTE.string);
-const BOOLEAN_OPEN = sgrSeq(JSON_PALETTE.boolean);
-const NULL_OPEN = sgrSeq(JSON_PALETTE.null);
-const NUMBER_OPEN = sgrSeq(JSON_PALETTE.number);
+const KEY_OPEN = sgrSeq(FG_CODES[JSON_PALETTE.key]);
+const STRING_OPEN = sgrSeq(FG_CODES[JSON_PALETTE.string]);
+const BOOLEAN_OPEN = sgrSeq(FG_CODES[JSON_PALETTE.boolean]);
+const NULL_OPEN = sgrSeq(FG_CODES[JSON_PALETTE.null]);
+const NUMBER_OPEN = sgrSeq(FG_CODES[JSON_PALETTE.number]);
 
 /**
  * Same output as `highlightJson`, but valid only for `JSON.stringify` output,
