@@ -13,11 +13,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   continuations, even for a call below the level threshold that printed nothing. A
   promise is now created only when a transport returns one. A filtered-out call
   returns a shared, already-resolved promise and builds nothing. Measured on Node 22
-  (stdout to `/dev/null`, median of 5 runs): plain text 327k → 982k calls/s, JSON
-  224k → 550k, child logger 192k → 498k, filtered-out 18M → 44M.
+  (stdout to `/dev/null`, median of 5 runs) with every change in this release:
+  plain text 322k → 1.18M calls/s, JSON 222k → 923k, child logger 196k → 831k,
+  colored 175k → 659k, filtered-out 18M → 47M.
 - Less work per call: structured-output mode no longer builds the text line it then
   discards, whether a logger has context is decided once per instance, and argument
   joining no longer creates temporary arrays.
+- Colored output (the default) is about 1.9× faster. Composed colors are applied in
+  one pass, logged objects are highlighted with a single-pass tokenizer, and each
+  object is serialized once instead of twice. `highlightCode` and `highlightJson`
+  behave as before.
+- On Node and Bun the console transport writes straight to `process.stdout`
+  (11–23% faster). If `console.log` has been replaced, for example by a test spy,
+  output goes through it as before. Browsers, Deno, worker threads and `process`
+  shims keep using `console.log`.
+- Timestamps are formatted from a per-second cached prefix (`toISOString` cost
+  about 400 ns per call), and structured JSON lines are built directly with the
+  child context serialized once per logger.
+- The level check is resolved once per logger instead of reading `NODE_ENV` and
+  scanning the level list on every call. Changing `NODE_ENV` after a logger has
+  logged is no longer picked up by `devOnly`.
+- `FileTransport` batches all entries logged in the same tick into one write.
+  200k lines: 267k → 607k calls/s, peak heap 332 MB → 58 MB.
+- `BrowserTransport` keeps stored entries in memory instead of parsing and
+  re-serializing the whole array on every call. Storage is no longer re-read
+  between calls, so a second tab writing the same key overwrites it.
+
+### Added
+- `ConsoleTransportConfig.useStdout` (default `true`): set `false` to always log
+  through `console.log`, for setups that patch the console before plip loads.
+
+### Fixed
+- `RemoteTransport` keeps one request in flight, with at most 1000 entries each.
+  A burst of 200k entries used to start 20,000 concurrent requests.
 
 Output is byte-identical to 2.0.1. Level methods still return a promise that
 resolves once asynchronous transports finish, and transport errors still reach
