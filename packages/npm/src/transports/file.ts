@@ -10,7 +10,7 @@ type PathModule = typeof import('path');
 const DEFAULT_MAX_FILES = 5;
 
 /** Appends entries to a file as JSON or plain text, with optional size-based rotation. Node and Bun only. */
-export class FileTransport extends BaseTransport {
+export class FileTransport extends BaseTransport<FileTransportConfig> {
   private readonly formatter: JsonFormatter | TextFormatter;
   private queue: string[] = [];
   private pending: Promise<void> = Promise.resolve();
@@ -27,9 +27,6 @@ export class FileTransport extends BaseTransport {
     this.formatter = config.format === 'json' ? new JsonFormatter() : new TextFormatter();
   }
 
-  private get options(): FileTransportConfig {
-    return this.config as FileTransportConfig;
-  }
 
   /**
    * Entries logged in the same tick share one write and one promise. The
@@ -86,7 +83,7 @@ export class FileTransport extends BaseTransport {
   }
 
   private async append(data: string): Promise<void> {
-    const { filename } = this.options;
+    const { filename } = this.config;
     if (!this.dirReady) {
       this.ensureDir(filename);
       this.dirReady = true;
@@ -107,7 +104,7 @@ export class FileTransport extends BaseTransport {
   }
 
   private rotateIfNeeded(written: string): void {
-    const { filename, maxSize } = this.options;
+    const { filename, maxSize } = this.config;
     if (!maxSize) return;
     const fs = this.fs!;
 
@@ -126,7 +123,7 @@ export class FileTransport extends BaseTransport {
   private rotate(): void {
     const fs = this.fs!;
     const path = this.path!;
-    const { filename, maxFiles } = this.options;
+    const { filename, maxFiles } = this.config;
     const { dir, name, ext } = path.parse(filename);
     const backup = (n: number): string => path.join(dir, `${name}.${n}${ext}`);
     const last = (maxFiles || DEFAULT_MAX_FILES) - 1;

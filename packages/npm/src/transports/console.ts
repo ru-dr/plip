@@ -25,7 +25,7 @@ function resolveStdoutWriter(): Write | null {
 }
 
 /** Prints the logger's formatted lines to stdout, or console.log where stdout is unavailable. */
-export class ConsoleTransport extends BaseTransport {
+export class ConsoleTransport extends BaseTransport<ConsoleTransportConfig> {
   private readonly stdout: Write | null;
 
   constructor(config: ConsoleTransportConfig) {
@@ -36,7 +36,7 @@ export class ConsoleTransport extends BaseTransport {
   log(entry: FormattedLogEntry): void {
     // Colors are applied by the logger; stripping here keeps withColors() and
     // useColors independent.
-    const line = (this.config as ConsoleTransportConfig).useColors === false
+    const line = this.config.useColors === false
       ? stripColors(entry.formattedMessage)
       : entry.formattedMessage;
 

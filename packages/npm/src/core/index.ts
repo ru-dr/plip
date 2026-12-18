@@ -1,5 +1,5 @@
 import { loggerFactory } from './factory.js';
-import type { PlipConfig } from './config.js';
+import type { PlipConfig } from '../types/config.js';
 
 export { PlipLogger } from './logger.js';
 export { LOG_LEVEL_SEVERITY, levelsAtOrAbove, meetsMinLevel } from './levels.js';
@@ -16,7 +16,7 @@ export {
   createCSRConfig
 } from './config.js';
 
-export type { LogLevel, ColorFn, PlipConfig, ResolvedPlipConfig, LogErrorHandler, PlipTheme, LogEntry, FormattedLogEntry } from './config.js';
+export type { LogLevel, ColorFn, PlipConfig, ResolvedPlipConfig, LogErrorHandler, PlipTheme, LogEntry, FormattedLogEntry } from '../types/config.js';
 
 export const plip = loggerFactory.createCSRLogger();
 export const createPlip = (config: Partial<PlipConfig> = {}) => loggerFactory.create(config);

@@ -2,7 +2,6 @@ import { colors } from '../utils/colors.js';
 import { isNode, isBrowser, isProduction } from '../utils/env.js';
 import type { ColorFn, LogLevel, PlipTheme, PlipConfig, ResolvedPlipConfig } from '../types/config.js';
 
-export type { LogLevel, ColorFn, PlipTheme, PlipConfig, ResolvedPlipConfig, LogErrorHandler, LogEntry, FormattedLogEntry } from '../types/config.js';
 
 const allLevels = (): LogLevel[] => ['info', 'warn', 'error', 'success', 'debug', 'trace', 'verbose'];
 

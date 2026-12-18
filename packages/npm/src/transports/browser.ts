@@ -7,7 +7,7 @@ const DEFAULT_STORAGE_KEY = 'plip-logs';
 const DEFAULT_MAX_STORAGE_SIZE = 1024 * 1024;
 
 /** Logs to the browser console and optionally keeps recent entries in localStorage. */
-export class BrowserTransport extends BaseTransport {
+export class BrowserTransport extends BaseTransport<BrowserTransportConfig> {
   private readonly storage: Storage | null = null;
   /**
    * Serialized stored entries, oldest first, loaded once so a log call encodes
@@ -25,16 +25,13 @@ export class BrowserTransport extends BaseTransport {
     }
   }
 
-  private get options(): BrowserTransportConfig {
-    return this.config as BrowserTransportConfig;
-  }
 
   private get storageKey(): string {
-    return this.options.storageKey || DEFAULT_STORAGE_KEY;
+    return this.config.storageKey || DEFAULT_STORAGE_KEY;
   }
 
   log(entry: FormattedLogEntry): void {
-    const { enableConsoleGroup, useLocalStorage } = this.options;
+    const { enableConsoleGroup, useLocalStorage } = this.config;
 
     if (enableConsoleGroup && entry.context && Object.keys(entry.context).length > 0) {
       console.group(`${entry.level.toUpperCase()}: ${entry.message}`);
@@ -73,7 +70,7 @@ export class BrowserTransport extends BaseTransport {
 
   private persist(storage: Storage, entry: FormattedLogEntry): void {
     const key = this.storageKey;
-    const maxSize = this.options.maxStorageSize || DEFAULT_MAX_STORAGE_SIZE;
+    const maxSize = this.config.maxStorageSize || DEFAULT_MAX_STORAGE_SIZE;
 
     try {
       const parts = this.loadParts(storage, key);

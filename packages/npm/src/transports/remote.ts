@@ -13,7 +13,7 @@ const MAX_BUFFERED_LOGS = 1000;
  * and every `flushInterval`. At most one request is in flight: entries logged
  * meanwhile go out together once it settles.
  */
-export class RemoteTransport extends BaseTransport {
+export class RemoteTransport extends BaseTransport<RemoteTransportConfig> {
   private batch: SerializedLogEntry[] = [];
   private flushTimer: ReturnType<typeof setInterval> | null;
   private sending: Promise<void> | null = null;
@@ -26,12 +26,9 @@ export class RemoteTransport extends BaseTransport {
     (this.flushTimer as { unref?: () => void }).unref?.();
   }
 
-  private get options(): RemoteTransportConfig {
-    return this.config as RemoteTransportConfig;
-  }
 
   private get batchFull(): boolean {
-    return this.batch.length >= (this.options.batchSize || DEFAULT_BATCH_SIZE);
+    return this.batch.length >= (this.config.batchSize || DEFAULT_BATCH_SIZE);
   }
 
   log(entry: FormattedLogEntry): void {
@@ -84,7 +81,7 @@ export class RemoteTransport extends BaseTransport {
   private async sendBatch(): Promise<void> {
     this.failedLast = false;
     const logs = this.takeChunk();
-    const { url, timeout } = this.options;
+    const { url, timeout } = this.config;
     const controller = timeout ? new AbortController() : null;
     const timeoutId = controller ? setTimeout(() => controller.abort(), timeout) : null;
 
@@ -125,7 +122,7 @@ export class RemoteTransport extends BaseTransport {
   }
 
   private buildHeaders(): Record<string, string> {
-    const { headers, apiKey } = this.options;
+    const { headers, apiKey } = this.config;
     const result: Record<string, string> = { 'Content-Type': 'application/json', ...headers };
     if (apiKey) result['Authorization'] = `Bearer ${apiKey}`;
     return result;

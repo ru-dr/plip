@@ -12,10 +12,10 @@ function reportTransportError(error: unknown, transportName: string, onError?: L
   console.error(`Plip: transport "${transportName}" failed:`, error);
 }
 
-export abstract class BaseTransport implements Transport {
-  protected config: TransportConfig;
+export abstract class BaseTransport<C extends TransportConfig = TransportConfig> implements Transport {
+  protected config: C;
 
-  constructor(config: TransportConfig) {
+  constructor(config: C) {
     this.config = config;
   }
 
@@ -31,7 +31,7 @@ export abstract class BaseTransport implements Transport {
     return !levels || levels.length === 0 || levels.includes(level);
   }
 
-  configure(config: Partial<TransportConfig>): void {
+  configure(config: Partial<C>): void {
     this.config = { ...this.config, ...config };
   }
 
