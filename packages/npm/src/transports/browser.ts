@@ -44,6 +44,25 @@ export class BrowserTransport extends BaseTransport {
     }
   }
 
+  /**
+   * Serialized entries currently persisted, oldest first, plus their total
+   * length. Loaded from storage once, so a log call serializes only the new
+   * entry instead of parsing and re-encoding the whole stored array.
+   */
+  private parts: string[] | null = null;
+  private partsLength = 0;
+  private partsKey = '';
+
+  private loadParts(storageKey: string): string[] {
+    if (this.parts && this.partsKey === storageKey) return this.parts;
+    const existing = this.storage!.getItem(storageKey);
+    const logs: StoredLogEntry[] = existing ? JSON.parse(existing) : [];
+    this.parts = logs.map(log => JSON.stringify(log));
+    this.partsLength = this.parts.reduce((sum, part) => sum + part.length + 1, 0);
+    this.partsKey = storageKey;
+    return this.parts;
+  }
+
   private storeInLocalStorage(entry: FormattedLogEntry, config: BrowserTransportConfig): void {
     if (!this.storage) return;
 
@@ -51,29 +70,29 @@ export class BrowserTransport extends BaseTransport {
     const maxSize = config.maxStorageSize || DEFAULT_MAX_STORAGE_SIZE;
 
     try {
-      const existing = this.storage.getItem(storageKey);
-      const logs: StoredLogEntry[] = existing ? JSON.parse(existing) : [];
-
-      logs.push({
+      const parts = this.loadParts(storageKey);
+      const part = JSON.stringify({
         timestamp: toIsoString(entry.timestamp),
         level: entry.level,
         message: entry.message,
         context: entry.context,
         requestId: entry.requestId,
       });
+      parts.push(part);
+      this.partsLength += part.length + 1;
 
-      // Estimate each entry's serialized cost once and drop the oldest until
-      // the budget is met, instead of re-stringifying the whole array per drop.
-      const sizes = logs.map(log => JSON.stringify(log).length + 1);
-      let total = sizes.reduce((sum, size) => sum + size, 0) + 1;
-      let start = 0;
-      while (total > maxSize && start < logs.length - 1) {
-        total -= sizes[start]!;
-        start++;
+      // Drop the oldest until the budget is met, always keeping the newest.
+      let drop = 0;
+      while (this.partsLength + 1 > maxSize && drop < parts.length - 1) {
+        this.partsLength -= parts[drop]!.length + 1;
+        drop++;
       }
+      if (drop > 0) parts.splice(0, drop);
 
-      this.storage.setItem(storageKey, JSON.stringify(start > 0 ? logs.slice(start) : logs));
+      this.storage.setItem(storageKey, '[' + parts.join(',') + ']');
     } catch (error) {
+      // Storage may be out of sync now; reload it on the next call.
+      this.parts = null;
       this.reportError(error);
     }
   }
@@ -100,6 +119,7 @@ export class BrowserTransport extends BaseTransport {
     const storageKey = config.storageKey || DEFAULT_STORAGE_KEY;
 
     try {
+      this.parts = null;
       this.storage.removeItem(storageKey);
     } catch (error) {
       this.reportError(error);
