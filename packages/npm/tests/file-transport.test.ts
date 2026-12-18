@@ -45,7 +45,7 @@ describe('FileTransport', () => {
     await transport.log(entry('text line'));
 
     const line = readFileSync(filename, 'utf8').trim();
-    expect(line).toBe('2024-01-01T00:00:00.000Z [INFO   ] [req-1] text line');
+    expect(line).toBe('2024-01-01T00:00:00.000Z [INFO   ] [req-1] text line {"service":"api"}');
   });
 
   test('writes one JSON object per line in json format', async () => {

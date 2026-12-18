@@ -90,7 +90,7 @@ describe('Formatters', () => {
       expect(result).not.toContain('2024-01-01T10:00:00.000Z');
       expect(result).not.toContain('[INFO   ]');
       expect(result).not.toContain('[req_456]');
-      expect(result).toBe('test message');
+      expect(result).toBe('test message {"userId":123,"sessionId":"abc123"}');
     });
 
     test('should handle custom level padding', () => {

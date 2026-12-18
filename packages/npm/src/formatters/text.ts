@@ -1,5 +1,6 @@
-import type { FormattedLogEntry } from '../types/config.js';
+import type { FormattedLogEntry, SerializedError } from '../types/config.js';
 import { toIsoString } from '../utils/time.js';
+import { encodeFields } from './record.js';
 
 export interface TextFormatterOptions {
   includeTimestamp?: boolean;
@@ -9,7 +10,25 @@ export interface TextFormatterOptions {
   levelPadding?: number;
 }
 
-/** Formats entries as `<timestamp> [LEVEL] [requestId] message`, without colors. */
+const LINE_BREAKS = /\r|\n/g;
+
+/** Keeps an entry on one line: line breaks become the two-character escapes `\n` and `\r`. */
+function escapeLineBreaks(text: string): string {
+  return text.replace(LINE_BREAKS, (match) => (match === '\n' ? '\\n' : '\\r'));
+}
+
+/** `err=<name>: <message>`, followed by the rest of the stack. */
+function formatError(error: SerializedError): string {
+  const header = `${error.name}: ${error.message}`;
+  const { stack } = error;
+  const trace = !stack ? '' : stack.startsWith(header) ? stack.slice(header.length) : '\n' + stack;
+  return 'err=' + escapeLineBreaks(header + trace);
+}
+
+/**
+ * Formats each entry as one uncolored line:
+ * `<timestamp> [LEVEL] [requestId] message {fields} err=<name>: <message>`.
+ */
 export class TextFormatter {
   private readonly options: Readonly<Required<TextFormatterOptions>>;
 
@@ -31,7 +50,12 @@ export class TextFormatter {
     if (options.includeLevel) parts.push(`[${entry.level.toUpperCase().padEnd(options.levelPadding)}]`);
     if (options.includeRequestId && entry.requestId) parts.push(`[${entry.requestId}]`);
     // formattedMessage carries ANSI codes, which must not reach plain-text sinks.
-    parts.push(entry.message);
+    if (entry.message) parts.push(escapeLineBreaks(entry.message));
+    const fields = encodeFields(entry.fields);
+    if (fields) parts.push('{' + fields + '}');
+    if (entry.err) {
+      for (const error of Array.isArray(entry.err) ? entry.err : [entry.err]) parts.push(formatError(error));
+    }
 
     return parts.join(' ');
   }

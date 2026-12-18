@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { createPlip, JsonFormatter, RemoteTransport, BrowserTransport, toJsonRecord, formatJsonLine } from '../src/index.js';
+import { createPlip, JsonFormatter, TextFormatter, RemoteTransport, BrowserTransport, toJsonRecord, formatJsonLine } from '../src/index.js';
 import type { FormattedLogEntry, PlipConfig } from '../src/types/config.js';
 import type { Logger } from '../src/types/logger.js';
 
@@ -242,5 +242,55 @@ describe('remote and browser records', () => {
     expect(expected).toMatchObject({ level: 'error', message: 'failed', svc: 'api', _level: 'x', userId: 42 });
     expect(bodies[0].logs[0]).toEqual(expected);
     expect(browser.getLogs()).toEqual([expected]);
+  });
+});
+
+describe('TextFormatter', () => {
+  const base: FormattedLogEntry = {
+    level: 'error',
+    message: 'first\nsecond\r\nthird',
+    formattedMessage: '',
+    timestamp: new Date('2024-01-01T00:00:00.000Z'),
+    requestId: 'r-1',
+    args: [],
+  };
+
+  test('writes one line with escaped line breaks, fields and err', () => {
+    const line = new TextFormatter().format({
+      ...base,
+      fields: { userId: 42, level: 'x' },
+      err: { name: 'Error', message: 'boom', stack: 'Error: boom\n    at f (a.js:1:1)' },
+    });
+
+    expect(line).toBe('2024-01-01T00:00:00.000Z [ERROR  ] [r-1] first\\nsecond\\r\\nthird {"userId":42,"_level":"x"} err=Error: boom\\n    at f (a.js:1:1)');
+  });
+
+  test('writes the full stack when it does not start with the error header', () => {
+    const line = new TextFormatter({ includeTimestamp: false, includeRequestId: false }).format({
+      ...base,
+      message: 'm',
+      err: { name: 'Error', message: 'boom', stack: 'custom\ntrace' },
+    });
+
+    expect(line).toBe('[ERROR  ] m err=Error: boom\\ncustom\\ntrace');
+  });
+
+  test('writes each error of several', () => {
+    const line = new TextFormatter({ includeTimestamp: false, includeLevel: false, includeRequestId: false }).format({
+      ...base,
+      message: 'm',
+      err: [{ name: 'Error', message: 'one' }, { name: 'TypeError', message: 'two' }],
+    });
+
+    expect(line).toBe('m err=Error: one err=TypeError: two');
+  });
+
+  test('a logged entry stays on one line', () => {
+    const { logger, entries } = capture({ includeRequestId: true });
+    logger.child({ requestId: 'r-9' }).error('multi\nline', { userId: 1 }, new Error('boom'));
+
+    const line = new TextFormatter({ includeTimestamp: false }).format(entries[0]!);
+    expect(line).not.toContain('\n');
+    expect(line).toStartWith('[ERROR  ] [r-9] multi\\nline {"_requestId":"r-9","userId":1} err=Error: boom\\n    at ');
   });
 });
