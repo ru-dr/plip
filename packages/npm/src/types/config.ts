@@ -7,7 +7,8 @@ export type LogErrorHandler = (error: unknown, transportName: string) => void;
 
 export interface PlipTheme {
   colors: Record<LogLevel, ColorFn>;
-  dimColors: Record<LogLevel, ColorFn>; // Reduced-emphasis variants
+  /** Reduced-emphasis variants, used for the message text. */
+  dimColors: Record<LogLevel, ColorFn>;
 }
 
 export interface PlipConfig {

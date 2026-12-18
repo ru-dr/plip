@@ -20,17 +20,20 @@ export interface TransportConfig {
 
 export interface FileTransportConfig extends TransportConfig {
   filename: string;
-  maxSize?: number; // Maximum file size in bytes
-  maxFiles?: number; // Maximum number of files to keep
+  /** Bytes before the file is rotated. */
+  maxSize?: number;
+  /** Rotated files to keep. */
+  maxFiles?: number;
   format?: 'json' | 'text';
-  datePattern?: string; // For log rotation
+  datePattern?: string;
 }
 
 export interface RemoteTransportConfig extends TransportConfig {
   url: string;
   apiKey?: string;
   batchSize?: number;
-  flushInterval?: number; // in milliseconds
+  /** Milliseconds between batch sends. */
+  flushInterval?: number;
   headers?: Record<string, string>;
   timeout?: number;
 }
@@ -38,7 +41,8 @@ export interface RemoteTransportConfig extends TransportConfig {
 export interface BrowserTransportConfig extends TransportConfig {
   useLocalStorage?: boolean;
   storageKey?: string;
-  maxStorageSize?: number; // Maximum size in localStorage
+  /** Size budget for stored logs, in characters of JSON. */
+  maxStorageSize?: number;
   enableConsoleGroup?: boolean;
 }
 
@@ -46,10 +50,8 @@ export interface ConsoleTransportConfig extends TransportConfig {
   /** Set to false to strip ANSI colors before printing. Defaults to true. */
   useColors?: boolean;
   /**
-   * On Node and Bun, lines are written straight to process.stdout, which is
-   * faster than console.log. Set to false to always go through console.log,
-   * e.g. when a tool patches console before plip loads. Defaults to true.
-   * Browsers, Deno and edge runtimes always use console.log.
+   * Write to process.stdout on Node and Bun instead of console.log (faster). Set to
+   * false if something patches console. Other runtimes always use console.log. Defaults to true.
    */
   useStdout?: boolean;
 }
