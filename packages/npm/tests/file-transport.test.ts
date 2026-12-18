@@ -166,7 +166,7 @@ describe('FileTransport', () => {
 
     burst('a');
     await transport.flush();
-    expect(lines().map(line => line.split(' ').pop())).toEqual(['a-0', 'a-1', 'a-2']);
+    expect(lines().map(line => line.match(/\b[ab]-\d\b/)?.[0])).toEqual(['a-0', 'a-1', 'a-2']);
     expect(errors).toEqual([['file', 'FileTransport dropped 2 entries: write queue full']]);
 
     await transport.log(entry('recovered'));
