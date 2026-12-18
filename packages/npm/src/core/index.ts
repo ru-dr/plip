@@ -18,8 +18,7 @@ export {
 
 export type { LogLevel, ColorFn, PlipConfig, ResolvedPlipConfig, LogErrorHandler, PlipTheme, LogEntry, FormattedLogEntry } from './config.js';
 
-// Legacy-compatible logger instances for backward compatibility
-export const plip = loggerFactory.createCSRLogger(); // Default CSR logger
+export const plip = loggerFactory.createCSRLogger();
 export const createPlip = (config: Partial<PlipConfig> = {}) => loggerFactory.create(config);
 export const createSSRLogger = (overrides: Partial<PlipConfig> = {}) => loggerFactory.createSSRLogger(overrides);
 export const createCSRLogger = (overrides: Partial<PlipConfig> = {}) => loggerFactory.createCSRLogger(overrides);
