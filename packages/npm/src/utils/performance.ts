@@ -5,60 +5,52 @@ export interface PerformanceTimer {
   elapsed(): number;
 }
 
+const now = (): number =>
+  typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+
 export class Timer implements PerformanceTimer {
-  public label: string;
-  private startTime: number = 0;
-  private endTime: number = 0;
+  label: string;
+  private startTime = 0;
+  private endTime = 0;
 
   constructor(label: string) {
     this.label = label;
   }
 
   start(): void {
-    this.startTime = this.getHighResTime();
+    this.startTime = now();
   }
 
   end(): number {
-    this.endTime = this.getHighResTime();
+    this.endTime = now();
     return this.elapsed();
   }
 
+  /** Milliseconds since `start()`, up to `end()` if it was called. */
   elapsed(): number {
-    const end = this.endTime || this.getHighResTime();
-    return end - this.startTime;
-  }
-
-  private getHighResTime(): number {
-    if (typeof performance !== 'undefined' && performance.now) {
-      return performance.now();
-    } else {
-      return Date.now();
-    }
+    return (this.endTime || now()) - this.startTime;
   }
 }
 
+/** Chrome-only `performance.memory`. */
+interface BrowserMemory {
+  usedJSHeapSize: number;
+  totalJSHeapSize: number;
+}
+
+const heapStats = (used: number, total: number) => ({ used, total, percentage: (used / total) * 100 });
+
 export class MemoryUsage {
-  static getUsage(): {
-    used: number;
-    total: number;
-    percentage: number;
-  } | null {
+  /** Heap usage from Node's `process.memoryUsage()` or Chrome's `performance.memory`; null elsewhere. */
+  static getUsage(): { used: number; total: number; percentage: number } | null {
     if (typeof process !== 'undefined' && process.memoryUsage) {
-      const usage = process.memoryUsage();
-      return {
-        used: usage.heapUsed,
-        total: usage.heapTotal,
-        percentage: (usage.heapUsed / usage.heapTotal) * 100,
-      };
+      const { heapUsed, heapTotal } = process.memoryUsage();
+      return heapStats(heapUsed, heapTotal);
     }
 
     if (typeof performance !== 'undefined' && 'memory' in performance) {
-      const memory = (performance as any).memory;
-      return {
-        used: memory.usedJSHeapSize,
-        total: memory.totalJSHeapSize,
-        percentage: (memory.usedJSHeapSize / memory.totalJSHeapSize) * 100,
-      };
+      const memory = (performance as { memory: BrowserMemory }).memory;
+      return heapStats(memory.usedJSHeapSize, memory.totalJSHeapSize);
     }
 
     return null;
@@ -67,11 +59,9 @@ export class MemoryUsage {
   static formatBytes(bytes: number): string {
     if (bytes === 0) return '0 Bytes';
 
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    const units = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(1024));
+    return parseFloat((bytes / Math.pow(1024, i)).toFixed(2)) + ' ' + units[i];
   }
 }
 
@@ -81,12 +71,10 @@ export interface Metrics {
   gauges: Record<string, number>;
 }
 
+const emptyMetrics = (): Metrics => ({ timers: {}, counters: {}, gauges: {} });
+
 export class MetricsCollector {
-  private metrics: Metrics = {
-    timers: {},
-    counters: {},
-    gauges: {},
-  };
+  private metrics = emptyMetrics();
 
   addTimer(name: string, duration: number): void {
     this.metrics.timers[name] = duration;
@@ -105,10 +93,6 @@ export class MetricsCollector {
   }
 
   reset(): void {
-    this.metrics = {
-      timers: {},
-      counters: {},
-      gauges: {},
-    };
+    this.metrics = emptyMetrics();
   }
 }

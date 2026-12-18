@@ -2,9 +2,8 @@ let cachedSecond = Number.NaN;
 let cachedPrefix = '';
 
 /**
- * `Date#toISOString()` with the `YYYY-MM-DDTHH:mm:ss.` part cached per second.
- * toISOString costs ~400ns in V8; with the cache a call costs ~15ns while the
- * output stays byte-identical.
+ * `Date#toISOString()` with the `YYYY-MM-DDTHH:mm:ss.` prefix cached per second:
+ * ~15ns per call instead of ~400ns in V8, same output.
  */
 export function toIsoString(date: Date): string {
   const ms = date.getTime();
