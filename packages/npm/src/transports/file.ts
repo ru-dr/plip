@@ -13,6 +13,13 @@ export class FileTransport extends BaseTransport {
   private formatter: JsonFormatter | TextFormatter;
   private writeQueue: string[] = [];
   private pending: Promise<void> = Promise.resolve();
+  /** Shared by every entry queued before the next drain starts. */
+  private scheduled: Promise<void> | null = null;
+  private fs: FsModule | null = null;
+  private path: PathModule | null = null;
+  private dirReady = false;
+  /** Bytes in the current file, tracked locally to avoid a stat per write. */
+  private size = -1;
 
   constructor(config: FileTransportConfig) {
     super(config);
@@ -36,18 +43,30 @@ export class FileTransport extends BaseTransport {
     }
   }
 
+  /**
+   * Entries logged in the same tick share one drain and one promise, so a
+   * burst costs a single write rather than a promise chain link per entry.
+   * Awaiting the returned promise still guarantees the entry reached the file.
+   */
   log(entry: FormattedLogEntry): Promise<void> {
-    const formattedEntry = this.formatter.format(entry);
-    this.writeQueue.push(formattedEntry + '\n');
-
-    // Chain onto the in-flight write instead of dropping the entry: awaiting
-    // log() must guarantee this entry reached the file.
-    return this.flushQueue();
+    this.writeQueue.push(this.formatter.format(entry) + '\n');
+    return this.scheduled ??= this.flushQueue();
   }
 
   private flushQueue(): Promise<void> {
-    this.pending = this.pending.then(() => this.drain());
+    this.pending = this.pending.then(() => {
+      this.scheduled = null;
+      return this.drain();
+    });
     return this.pending;
+  }
+
+  private async loadModules(): Promise<boolean> {
+    if (this.fs) return true;
+    if (typeof process === 'undefined' || !process.versions?.node) return false;
+    this.fs = await import('fs');
+    this.path = await import('path');
+    return true;
   }
 
   private async drain(): Promise<void> {
@@ -60,35 +79,44 @@ export class FileTransport extends BaseTransport {
     const batch = this.writeQueue.splice(0, this.writeQueue.length);
 
     try {
-      if (typeof process !== 'undefined' && process.versions?.node) {
-        const fs = await import('fs');
-        const path = await import('path');
+      if (!(await this.loadModules())) {
+        console.warn('FileTransport: File writing not supported in this environment');
+        return;
+      }
+      const fs = this.fs!;
+      const path = this.path!;
 
+      if (!this.dirReady) {
         const dir = path.dirname(config.filename);
         if (!fs.existsSync(dir)) {
           fs.mkdirSync(dir, { recursive: true });
         }
+        this.dirReady = true;
+      }
 
-        await fs.promises.appendFile(config.filename, batch.join(''), 'utf8');
+      const data = batch.join('');
+      try {
+        await fs.promises.appendFile(config.filename, data, 'utf8');
+      } catch (error) {
+        // The directory may have been removed since the first write.
+        if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error;
+        fs.mkdirSync(path.dirname(config.filename), { recursive: true });
+        await fs.promises.appendFile(config.filename, data, 'utf8');
+      }
 
-        this.checkRotation(fs, path);
-      } else {
-        console.warn('FileTransport: File writing not supported in this environment');
+      if (config.maxSize) {
+        if (this.size < 0) {
+          this.size = fs.existsSync(config.filename) ? fs.statSync(config.filename).size : 0;
+        } else {
+          this.size += Buffer.byteLength(data, 'utf8');
+        }
+        if (this.size > config.maxSize) {
+          this.rotateFile(fs, path);
+          this.size = 0;
+        }
       }
     } catch (error) {
       this.reportError(error);
-    }
-  }
-
-  private checkRotation(fs: FsModule, path: PathModule): void {
-    const config = this.config as FileTransportConfig;
-
-    if (!config.maxSize) return;
-
-    if (!fs.existsSync(config.filename)) return;
-
-    if (fs.statSync(config.filename).size > config.maxSize) {
-      this.rotateFile(fs, path);
     }
   }
 

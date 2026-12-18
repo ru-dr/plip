@@ -83,7 +83,7 @@ export class TransportManager {
    * returned.
    */
   dispatch(entry: FormattedLogEntry, onError?: LogErrorHandler): Promise<void> {
-    let promises: Promise<unknown>[] | undefined;
+    let promises: Promise<void>[] | undefined;
 
     for (const transport of this.transports.values()) {
       if (transport.shouldLog && !transport.shouldLog(entry.level)) continue;
@@ -93,14 +93,29 @@ export class TransportManager {
       try {
         const result = transport.log(entry);
         if (result instanceof Promise) {
-          (promises ??= []).push(this.track(result.catch(error => this.report(error, transport.name, onError))));
+          (promises ??= []).push(this.wrap(transport, result, onError));
         }
       } catch (error) {
         this.report(error, transport.name, onError);
       }
     }
 
-    return promises ? Promise.all(promises).then(noop) : RESOLVED;
+    if (!promises) return RESOLVED;
+    return promises.length === 1 ? promises[0]! : Promise.all(promises).then(noop);
+  }
+
+  /**
+   * Batching transports hand back the same promise for every entry in a
+   * batch; it is wrapped and tracked once per transport, not once per entry.
+   */
+  private lastResults = new WeakMap<Transport, { raw: Promise<unknown>; wrapped: Promise<void>; onError?: LogErrorHandler }>();
+
+  private wrap(transport: Transport, result: Promise<unknown>, onError?: LogErrorHandler): Promise<void> {
+    const last = this.lastResults.get(transport);
+    if (last && last.raw === result && last.onError === onError) return last.wrapped;
+    const wrapped = this.track(result.then(noop, error => this.report(error, transport.name, onError)));
+    this.lastResults.set(transport, { raw: result, wrapped, onError });
+    return wrapped;
   }
 
   /** Resolves once every transport has drained its pending work. */
