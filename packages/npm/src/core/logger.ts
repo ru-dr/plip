@@ -33,9 +33,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && value.constructor === Object;
 }
 
-/** Text form of a non-field, non-error argument inside `message`. */
+/** Text form of a non-string, non-field, non-error argument inside `message`. */
 function messagePart(arg: unknown): string {
-  if (typeof arg === 'string') return arg;
   if (arg === null || typeof arg !== 'object') {
     return arg === undefined || typeof arg === 'function' || typeof arg === 'symbol' ? '' : String(arg);
   }
@@ -52,8 +51,6 @@ function hasKeys(object: Record<string, unknown>): boolean {
   for (const _ in object) return true;
   return false;
 }
-
-type SplitArgs = Pick<LogEntry, 'message' | 'fields' | 'err'>;
 
 export class PlipLogger implements Logger {
   private readonly config: ResolvedPlipConfig;
@@ -126,17 +123,17 @@ export class PlipLogger implements Logger {
   private buildEntry(level: LogLevel, args: any[]): FormattedLogEntry {
     const { includeContext, includeRequestId, enableStructuredOutput } = this.config;
     const withContext = this.hasContext && includeContext;
-    const { message, fields, err } = this.splitArgs(args, withContext);
     const entry: FormattedLogEntry = {
       level,
-      message,
+      message: '',
       formattedMessage: '',
       timestamp: new Date(),
-      fields,
-      err,
+      fields: undefined,
+      err: undefined,
       requestId: includeRequestId ? this.resolveRequestId() : undefined,
       args,
     };
+    this.splitArgs(entry, withContext);
     entry.formattedMessage = enableStructuredOutput
       ? this.formatJsonLine(entry)
       : this.formatText(entry, withContext ? this.mergeContext(args) : args);
@@ -144,15 +141,19 @@ export class PlipLogger implements Logger {
   }
 
   /** Strings and scalars form `message`, plain objects merge into `fields`, errors become `err`. */
-  private splitArgs(args: any[], withContext: boolean): SplitArgs {
+  private splitArgs(entry: LogEntry, withContext: boolean): void {
     let message = '';
     let parts = 0;
     let fields: Record<string, unknown> | undefined = withContext ? this.context : undefined;
     let ownsFields = false;
     let err: SerializedError | SerializedError[] | undefined;
 
-    for (const arg of args) {
-      if (arg instanceof Error) {
+    const { args } = entry;
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (typeof arg === 'string') {
+        message += parts++ === 0 ? arg : ' ' + arg;
+      } else if (arg instanceof Error) {
         const serialized = serializeError(arg);
         err = err === undefined ? serialized : Array.isArray(err) ? [...err, serialized] : [err, serialized];
       } else if (isPlainObject(arg) && typeof arg['toJSON'] !== 'function') {
@@ -171,7 +172,9 @@ export class PlipLogger implements Logger {
       }
     }
 
-    return { message, fields: fields && hasKeys(fields) ? fields : undefined, err };
+    entry.message = message;
+    if (fields !== undefined && hasKeys(fields)) entry.fields = fields;
+    entry.err = err;
   }
 
   /** The 2.x console look, rendered from the arguments with context folded in. */
