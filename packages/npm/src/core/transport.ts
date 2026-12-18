@@ -1,6 +1,17 @@
 import type { Transport, TransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry, LogErrorHandler, LogLevel } from '../types/config.js';
 
+const RESOLVED: Promise<void> = Promise.resolve();
+const noop = (): void => {};
+
+function reportTransportError(error: unknown, transportName: string, onError?: LogErrorHandler): void {
+  if (onError) {
+    onError(error, transportName);
+    return;
+  }
+  console.error(`Plip: transport "${transportName}" failed:`, error);
+}
+
 export abstract class BaseTransport implements Transport {
   protected config: TransportConfig;
 
@@ -15,53 +26,46 @@ export abstract class BaseTransport implements Transport {
   abstract log(entry: FormattedLogEntry): void | Promise<void>;
 
   shouldLog(level: LogLevel): boolean {
-    if (this.config.silent) return false;
-    if (!this.config.level || this.config.level.length === 0) return true;
-    return this.config.level.includes(level);
+    const { silent, level: levels } = this.config;
+    if (silent) return false;
+    return !levels || levels.length === 0 || levels.includes(level);
   }
 
   configure(config: Partial<TransportConfig>): void {
     this.config = { ...this.config, ...config };
   }
 
-  close(): void | Promise<void> {
-  }
+  close(): void | Promise<void> {}
 
   /** Reports a delivery failure through `onError`, or to the console. */
   protected reportError(error: unknown): void {
-    if (this.config.onError) {
-      this.config.onError(error, this.name);
-      return;
-    }
-    console.error(`Plip: transport "${this.name}" failed:`, error);
+    reportTransportError(error, this.name, this.config.onError);
   }
 }
 
-const RESOLVED: Promise<void> = Promise.resolve();
-const noop = (): void => {};
+interface WrappedResult {
+  raw: Promise<unknown>;
+  wrapped: Promise<void>;
+  onError: LogErrorHandler | undefined;
+}
 
 export class TransportManager {
-  private transports: Map<string, Transport> = new Map();
-  private inFlight: Set<Promise<unknown>> = new Set();
+  private readonly transports = new Map<string, Transport>();
+  private readonly inFlight = new Set<Promise<unknown>>();
+  // Batching transports return one promise for a whole batch; wrap and track it once.
+  private readonly lastResults = new WeakMap<Transport, WrappedResult>();
 
   addTransport(transport: Transport): void {
     this.transports.set(transport.name, transport);
   }
 
   removeTransport(name: string): boolean {
-    const transport = this.transports.get(name);
-    if (transport && transport.close) {
-      transport.close();
-    }
+    void this.transports.get(name)?.close?.();
     return this.transports.delete(name);
   }
 
   clearTransports(): void {
-    for (const transport of this.transports.values()) {
-      if (transport.close) {
-        transport.close();
-      }
-    }
+    for (const transport of this.transports.values()) void transport.close?.();
     this.transports.clear();
   }
 
@@ -77,26 +81,21 @@ export class TransportManager {
     return this.dispatch(entry, onError);
   }
 
-  /**
-   * Delivers synchronously to every transport. A promise is allocated only
-   * when some transport returns one; otherwise a shared resolved promise is
-   * returned.
-   */
+  /** Delivers synchronously; allocates a promise only if some transport returns one. */
   dispatch(entry: FormattedLogEntry, onError?: LogErrorHandler): Promise<void> {
     let promises: Promise<void>[] | undefined;
 
     for (const transport of this.transports.values()) {
       if (transport.shouldLog && !transport.shouldLog(entry.level)) continue;
 
-      // One failing transport must not stop the others, and it must not fail
-      // silently either: every rejection reaches `onError`.
+      // A failing transport must not stop the others, and every failure reaches `onError`.
       try {
         const result = transport.log(entry);
         if (result instanceof Promise) {
           (promises ??= []).push(this.wrap(transport, result, onError));
         }
       } catch (error) {
-        this.report(error, transport.name, onError);
+        reportTransportError(error, transport.name, onError);
       }
     }
 
@@ -104,44 +103,29 @@ export class TransportManager {
     return promises.length === 1 ? promises[0]! : Promise.all(promises).then(noop);
   }
 
-  /**
-   * Batching transports hand back the same promise for every entry in a
-   * batch; it is wrapped and tracked once per transport, not once per entry.
-   */
-  private lastResults = new WeakMap<Transport, { raw: Promise<unknown>; wrapped: Promise<void>; onError?: LogErrorHandler }>();
+  /** Resolves once every transport has drained its pending work. */
+  async flush(): Promise<void> {
+    await Promise.all(this.inFlight);
+
+    const flushes: Promise<void>[] = [];
+    for (const transport of this.transports.values()) {
+      if (typeof transport.flush !== 'function') continue;
+      flushes.push(Promise.resolve(transport.flush()).catch(error => reportTransportError(error, transport.name)));
+    }
+    await Promise.all(flushes);
+  }
 
   private wrap(transport: Transport, result: Promise<unknown>, onError?: LogErrorHandler): Promise<void> {
     const last = this.lastResults.get(transport);
     if (last && last.raw === result && last.onError === onError) return last.wrapped;
-    const wrapped = this.track(result.then(noop, error => this.report(error, transport.name, onError)));
+    const wrapped = this.track(result.then(noop, error => reportTransportError(error, transport.name, onError)));
     this.lastResults.set(transport, { raw: result, wrapped, onError });
     return wrapped;
-  }
-
-  /** Resolves once every transport has drained its pending work. */
-  async flush(): Promise<void> {
-    await Promise.all(Array.from(this.inFlight));
-
-    const flushes = this.getTransports()
-      .filter((transport): transport is Transport & { flush: () => void | Promise<void> } =>
-        typeof transport.flush === 'function')
-      .map(transport => Promise.resolve(transport.flush()).catch(error =>
-        this.report(error, transport.name)));
-
-    await Promise.all(flushes);
   }
 
   private track<T>(promise: Promise<T>): Promise<T> {
     this.inFlight.add(promise);
     void promise.finally(() => this.inFlight.delete(promise));
     return promise;
-  }
-
-  private report(error: unknown, transportName: string, onError?: LogErrorHandler): void {
-    if (onError) {
-      onError(error, transportName);
-      return;
-    }
-    console.error(`Plip: transport "${transportName}" failed:`, error);
   }
 }
