@@ -5,6 +5,62 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-18
+
+Structured output becomes a flat, searchable JSON record, and the console sends
+errors to stderr. The human console output looks exactly as in 2.x. See
+`docs/guide/migration-v3.md` for upgrade steps.
+
+### Changed
+- **BREAKING**: JSON output is one flat record, the same in structured console
+  output, `JsonFormatter`, `FileTransport` (json), the `RemoteTransport` payload and
+  `BrowserTransport` storage. Keys come in this order:
+  `timestamp`, `level`, `message`, `requestId`, then fields, then `err`.
+  Objects passed to a log call and the logger's context become top-level fields
+  instead of being pretty-printed into `message`, and the `context` key is gone.
+  Errors go to `err` as `{ name, message, stack }` (an array when several).
+  ```json
+  {"timestamp":"2026-12-18T05:48:31.665Z","level":"info","message":"request handled","reqId":"abc","userId":42}
+  {"timestamp":"2026-12-18T05:48:31.666Z","level":"error","message":"failed","userId":42,"err":{"name":"Error","message":"boom","stack":"Error: boom\n    at …"}}
+  ```
+  A field named like a core key is written with a `_` prefix (`_level`), so core
+  keys are never overridden. A context `requestId` that is also the entry's
+  request id is written once, as `requestId`. An error logged on its own uses its
+  message as `message`.
+- **BREAKING**: `LogEntry` and `FormattedLogEntry` carry `message` (the text
+  arguments only), `fields` and `err` instead of `context`. `args` still holds the
+  raw arguments. Custom transports that read `entry.context` or expect objects in
+  `entry.message` need updating.
+- **BREAKING**: `error` and `warn` are written to stderr (`console.error` /
+  `console.warn` on the console fallback); other levels stay on stdout.
+- **BREAKING**: text log files (`TextFormatter`) write one line per entry: fields
+  as compact JSON after the message, errors as `err=Name: message` with the stack,
+  and line breaks escaped as `\n`.
+- **BREAKING**: the Next.js and React adapters log failures as `Error` objects, so
+  they appear in `err` instead of `error` and `stack` fields.
+- The `Logger` interface types the level methods as returning `Promise<void>`,
+  matching what `PlipLogger` returns.
+- Structured JSON lines are about 4–11% faster to build, mostly for child loggers.
+  Plain console text is about 4% slower, because every call now builds the shared
+  entry model.
+
+### Added
+- `toJsonRecord()` and `formatJsonLine()` build the JSON record or line for any
+  entry; types `SerializedLogEntry`, `JsonRecordOptions` and `SerializedError`.
+- `FileTransportConfig.maxQueueSize` (default 10000, minimum 1): when the write
+  queue is full, new entries are dropped and one error per burst is reported
+  through `onError`.
+
+### Removed
+- **BREAKING**: `FileTransportConfig.datePattern`. It was never used.
+
+### Fixed
+- Structured output includes `timestamp` only when `enableTimestamp` is on. It used
+  to be written regardless of the option.
+- Text log files no longer split one entry over several lines.
+- `FileTransport` memory no longer grows without bound when the disk is slower than
+  the log rate.
+
 ## [2.1.0] - 2026-12-18
 
 A performance release: logging is 3–4× faster with byte-identical output. See
