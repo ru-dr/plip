@@ -1,4 +1,5 @@
 import type { Logger } from '../types/logger.js';
+import { REDACTED, errorFields } from './shared.js';
 
 export interface RequestLike {
   method: string;
@@ -17,6 +18,36 @@ export interface NextJSLoggerOptions {
   sanitizeHeaders?: boolean;
 }
 
+type HeaderSource = RequestLike['headers'];
+
+const SENSITIVE_HEADERS = ['authorization', 'cookie', 'x-api-key', 'x-auth-token'];
+
+function getHeader(headers: HeaderSource, name: string): string | null {
+  if (headers instanceof Map) return headers.get(name) || null;
+  if (typeof headers === 'object' && 'get' in headers) return (headers as Headers).get(name);
+  return (headers as Record<string, string>)[name] || null;
+}
+
+function forEachHeader(headers: HeaderSource, callback: (value: string, key: string) => void): void {
+  if (typeof headers === 'object' && 'forEach' in headers) {
+    (headers as Headers | Map<string, string>).forEach(callback);
+  } else {
+    for (const [key, value] of Object.entries(headers)) callback(value, key);
+  }
+}
+
+function sanitizeHeaders(headers: HeaderSource): Record<string, string> {
+  const sanitized: Record<string, string> = {};
+  forEachHeader(headers, (value, key) => {
+    sanitized[key] = SENSITIVE_HEADERS.includes(key.toLowerCase()) ? REDACTED : value;
+  });
+  return sanitized;
+}
+
+const describeRoute = (request: RequestLike) => `${request.method} ${request.nextUrl?.pathname}`;
+
+const elapsedMs = (startTime: number) => (performance.now() - startTime).toFixed(2);
+
 export class NextJSAdapter {
   private logger: Logger;
   private options: NextJSLoggerOptions;
@@ -32,33 +63,11 @@ export class NextJSAdapter {
     };
   }
 
-  private getHeader(headers: RequestLike['headers'], name: string): string | null {
-    if (headers instanceof Map) {
-      return headers.get(name) || null;
-    } else if (typeof headers === 'object' && 'get' in headers) {
-      return (headers as Headers).get(name);
-    } else {
-      return (headers as Record<string, string>)[name] || null;
-    }
-  }
-
-  private forEachHeader(headers: RequestLike['headers'], callback: (value: string, key: string) => void): void {
-    if (headers instanceof Map) {
-      headers.forEach(callback);
-    } else if (typeof headers === 'object' && 'forEach' in headers) {
-      (headers as Headers).forEach(callback);
-    } else {
-      Object.entries(headers as Record<string, string>).forEach(([key, value]) => {
-        callback(value, key);
-      });
-    }
-  }
-
+  /** A child logger carrying request context; reuses `x-request-id` or generates an id. */
   withRequest(request: RequestLike): Logger {
-    if (!this.options.includeRequestInfo) {
-      return this.logger;
-    }
+    if (!this.options.includeRequestInfo) return this.logger;
 
+    const { headers } = request;
     const context: Record<string, any> = {
       method: request.method,
       url: request.url,
@@ -66,32 +75,16 @@ export class NextJSAdapter {
     };
 
     if (this.options.includeUserAgent) {
-      context.userAgent = this.getHeader(request.headers, 'user-agent');
+      context.userAgent = getHeader(headers, 'user-agent');
     }
-
     if (this.options.includeIP) {
-      context.ip = request.ip || this.getHeader(request.headers, 'x-forwarded-for') || this.getHeader(request.headers, 'x-real-ip');
+      context.ip = request.ip || getHeader(headers, 'x-forwarded-for') || getHeader(headers, 'x-real-ip');
     }
-
     if (this.options.sanitizeHeaders) {
-      const sanitizedHeaders: Record<string, string> = {};
-      const sensitiveHeaders = ['authorization', 'cookie', 'x-api-key', 'x-auth-token'];
-
-      this.forEachHeader(request.headers, (value: string, key: string) => {
-        if (sensitiveHeaders.includes(key.toLowerCase())) {
-          sanitizedHeaders[key] = '[REDACTED]';
-        } else {
-          sanitizedHeaders[key] = value;
-        }
-      });
-
-      context.headers = sanitizedHeaders;
+      context.headers = sanitizeHeaders(headers);
     }
-
-    const requestId = this.getHeader(request.headers, 'x-request-id') ||
-                     `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-    context.requestId = requestId;
+    context.requestId = getHeader(headers, 'x-request-id') ||
+      `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
     return this.logger.withContext(context);
   }
@@ -99,27 +92,23 @@ export class NextJSAdapter {
   middleware() {
     return (request: RequestLike) => {
       const logger = this.withRequest(request);
+      const route = describeRoute(request);
       const startTime = performance.now();
 
-      logger.info(`${request.method} ${request.nextUrl?.pathname} - Request started`);
+      logger.info(`${route} - Request started`);
 
       return {
         logger,
         onComplete: (status?: number, error?: Error) => {
-          const duration = performance.now() - startTime;
           const context = {
-            duration: `${duration.toFixed(2)}ms`,
+            duration: `${elapsedMs(startTime)}ms`,
             status: status || (error ? 500 : 200),
           };
 
           if (error) {
-            logger.error(`${request.method} ${request.nextUrl?.pathname} - Request failed`, {
-              ...context,
-              error: error.message,
-              stack: error.stack,
-            });
+            logger.error(`${route} - Request failed`, { ...context, ...errorFields(error) });
           } else {
-            logger.success(`${request.method} ${request.nextUrl?.pathname} - Request completed`, context);
+            logger.success(`${route} - Request completed`, context);
           }
         },
       };
@@ -133,20 +122,13 @@ export class NextJSAdapter {
       const startTime = performance.now();
 
       try {
-        logger.info(`API Route: ${request.method} ${request.nextUrl?.pathname}`);
-
+        logger.info(`API Route: ${describeRoute(request)}`);
         const result = await handler(...args);
-
-        const duration = performance.now() - startTime;
-        logger.success(`API Route completed in ${duration.toFixed(2)}ms`);
-
+        logger.success(`API Route completed in ${elapsedMs(startTime)}ms`);
         return result;
       } catch (error) {
-        const duration = performance.now() - startTime;
-        logger.error(`API Route failed after ${duration.toFixed(2)}ms`, {
-          error: error instanceof Error ? error.message : 'Unknown error',
-          stack: error instanceof Error ? error.stack : undefined,
-        });
+        logger.error(`API Route failed after ${elapsedMs(startTime)}ms`,
+          error instanceof Error ? errorFields(error) : { error: 'Unknown error', stack: undefined });
         throw error;
       }
     }) as T;

@@ -1,10 +1,31 @@
 import type { Logger, LogTimer } from '../types/logger.js';
+import { REDACTED, errorFields } from './shared.js';
 
 export interface ReactLoggerOptions {
   includeComponentName?: boolean;
   includeProps?: boolean;
   sanitizeProps?: boolean;
   logLifecycle?: boolean;
+}
+
+const SENSITIVE_PROP_FRAGMENTS = ['password', 'token', 'secret', 'key', 'auth'];
+
+/** Redacts sensitive-looking keys and replaces functions and objects with placeholders. */
+function sanitizeProps(props: Record<string, any>): Record<string, any> {
+  const sanitized: Record<string, any> = {};
+  for (const [key, value] of Object.entries(props)) {
+    const lowerKey = key.toLowerCase();
+    if (SENSITIVE_PROP_FRAGMENTS.some(fragment => lowerKey.includes(fragment))) {
+      sanitized[key] = REDACTED;
+    } else if (typeof value === 'function') {
+      sanitized[key] = '[Function]';
+    } else if (value && typeof value === 'object') {
+      sanitized[key] = '[Object]';
+    } else {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
 }
 
 export class ReactAdapter {
@@ -23,19 +44,12 @@ export class ReactAdapter {
   }
 
   useLogger(componentName?: string, props?: Record<string, any>): Logger {
-    if (!this.options.includeComponentName && !this.options.includeProps) {
-      return this.logger;
-    }
+    const { includeComponentName, includeProps } = this.options;
+    if (!includeComponentName && !includeProps) return this.logger;
 
     const context: Record<string, any> = {};
-
-    if (this.options.includeComponentName && componentName) {
-      context.component = componentName;
-    }
-
-    if (this.options.includeProps && props) {
-      context.props = this.options.sanitizeProps ? this.sanitizeProps(props) : props;
-    }
+    if (includeComponentName && componentName) context.component = componentName;
+    if (includeProps && props) context.props = this.options.sanitizeProps ? sanitizeProps(props) : props;
 
     return this.logger.withContext(context);
   }
@@ -44,8 +58,7 @@ export class ReactAdapter {
     return {
       onError: (error: Error, errorInfo: { componentStack: string }) => {
         this.logger.error(`React Error Boundary: ${componentName}`, {
-          error: error.message,
-          stack: error.stack,
+          ...errorFields(error),
           componentStack: errorInfo.componentStack,
           component: componentName,
         });
@@ -54,79 +67,49 @@ export class ReactAdapter {
   }
 
   withLifecycle(componentName: string) {
-    if (!this.options.logLifecycle) {
-      return {};
-    }
+    if (!this.options.logLifecycle) return {};
 
-    const componentLogger = this.logger.withContext({ component: componentName });
+    const logger = this.logger.withContext({ component: componentName });
+    const includeProps = this.options.includeProps;
 
     return {
       onMount: (props?: Record<string, any>) => {
-        componentLogger.debug(`Component mounted: ${componentName}`,
-          this.options.includeProps && props ? { props: this.sanitizeProps(props) } : {}
+        logger.debug(`Component mounted: ${componentName}`,
+          includeProps && props ? { props: sanitizeProps(props) } : {}
         );
       },
       onUpdate: (prevProps?: Record<string, any>, nextProps?: Record<string, any>) => {
-        if (this.options.includeProps && prevProps && nextProps) {
-          componentLogger.debug(`Component updated: ${componentName}`, {
-            prevProps: this.sanitizeProps(prevProps),
-            nextProps: this.sanitizeProps(nextProps),
+        if (includeProps && prevProps && nextProps) {
+          logger.debug(`Component updated: ${componentName}`, {
+            prevProps: sanitizeProps(prevProps),
+            nextProps: sanitizeProps(nextProps),
           });
         } else {
-          componentLogger.debug(`Component updated: ${componentName}`);
+          logger.debug(`Component updated: ${componentName}`);
         }
       },
       onUnmount: () => {
-        componentLogger.debug(`Component unmounted: ${componentName}`);
+        logger.debug(`Component unmounted: ${componentName}`);
       },
     };
   }
 
   withPerformance(componentName: string) {
     return {
-      startRender: () => {
-        return this.logger.startTimer(`${componentName}-render`);
-      },
+      startRender: () => this.logger.startTimer(`${componentName}-render`),
       endRender: (timer: LogTimer) => {
         timer.end(`Component ${componentName} render completed`);
       },
     };
   }
-
-  private sanitizeProps(props: Record<string, any>): Record<string, any> {
-    const sanitized: Record<string, any> = {};
-    const sensitiveKeys = ['password', 'token', 'secret', 'key', 'auth'];
-
-    for (const [key, value] of Object.entries(props)) {
-      if (sensitiveKeys.some(sensitive => key.toLowerCase().includes(sensitive))) {
-        sanitized[key] = '[REDACTED]';
-      } else if (typeof value === 'function') {
-        sanitized[key] = '[Function]';
-      } else if (value && typeof value === 'object') {
-        sanitized[key] = '[Object]';
-      } else {
-        sanitized[key] = value;
-      }
-    }
-
-    return sanitized;
-  }
 }
 
 export function createReactLogger(logger: Logger, options?: ReactLoggerOptions) {
   const adapter = new ReactAdapter(logger, options);
-
   return {
-    useLogger: (componentName?: string, props?: Record<string, any>) =>
-      adapter.useLogger(componentName, props),
-
-    withErrorBoundary: (componentName: string) =>
-      adapter.withErrorBoundary(componentName),
-
-    withLifecycle: (componentName: string) =>
-      adapter.withLifecycle(componentName),
-
-    withPerformance: (componentName: string) =>
-      adapter.withPerformance(componentName),
+    useLogger: (componentName?: string, props?: Record<string, any>) => adapter.useLogger(componentName, props),
+    withErrorBoundary: (componentName: string) => adapter.withErrorBoundary(componentName),
+    withLifecycle: (componentName: string) => adapter.withLifecycle(componentName),
+    withPerformance: (componentName: string) => adapter.withPerformance(componentName),
   };
 }
