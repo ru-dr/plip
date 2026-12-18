@@ -2,6 +2,7 @@
 import { test, expect, describe, beforeEach, afterEach } from "bun:test";
 import { plip, createPlip } from '../src/core/index.js';
 import { colors, hasColors } from "../src/utils/colors.js";
+import type { Logger } from "../src/types/logger.js";
 
 // Mock console.log to capture output
 let consoleLogs: string[] = [];
@@ -60,6 +61,21 @@ describe("plip logger", () => {
     logger.debug("d");
 
     expect(calls).toEqual(["log [INFO] i", "warn [WARN] w", "error [ERROR] e", "log [DEBUG] d"]);
+  });
+
+  test("level methods on the Logger type return a promise settled after delivery", async () => {
+    const delivered: string[] = [];
+    const logger: Logger = createPlip({ devOnly: false });
+    logger.clearTransports();
+    logger.addTransport({
+      name: "async",
+      log: async (entry) => { await Promise.resolve(); delivered.push(entry.level); },
+    });
+
+    const pending: Promise<void> = logger.warn("w");
+    expect(delivered).toEqual([]);
+    await pending;
+    expect(delivered).toEqual(["warn"]);
   });
 
   test("silent mode suppresses all logs", () => {

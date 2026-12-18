@@ -2,13 +2,13 @@ import type { LogLevel, PlipConfig } from './config.js';
 import type { Transport } from './transport.js';
 
 export interface Logger {
-  info(...args: any[]): void;
-  warn(...args: any[]): void;
-  error(...args: any[]): void;
-  success(...args: any[]): void;
-  debug(...args: any[]): void;
-  trace(...args: any[]): void;
-  verbose(...args: any[]): void;
+  info(...args: any[]): Promise<void>;
+  warn(...args: any[]): Promise<void>;
+  error(...args: any[]): Promise<void>;
+  success(...args: any[]): Promise<void>;
+  debug(...args: any[]): Promise<void>;
+  trace(...args: any[]): Promise<void>;
+  verbose(...args: any[]): Promise<void>;
 
   configure(config: Partial<PlipConfig>): Logger;
   silent(): Logger;
