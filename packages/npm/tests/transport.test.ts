@@ -135,6 +135,60 @@ describe('Transport System', () => {
     });
   });
 
+  describe('ConsoleTransport stdout path', () => {
+    const originalWrite = process.stdout.write;
+    let writes: string[];
+
+    beforeEach(() => {
+      writes = [];
+      process.stdout.write = ((chunk: string | Uint8Array) => {
+        writes.push(String(chunk));
+        return true;
+      }) as typeof process.stdout.write;
+    });
+
+    afterEach(() => {
+      process.stdout.write = originalWrite;
+    });
+
+    test('writes one newline-terminated line to stdout when console.log is untouched', () => {
+      const transport = new ConsoleTransport({ name: 'console' });
+      transport.log(mockEntry);
+
+      expect(writes).toEqual(['[INFO] test message\n']);
+    });
+
+    test('strips colors on the stdout path when useColors is false', () => {
+      const transport = new ConsoleTransport({ name: 'console', useColors: false });
+      transport.log({ ...mockEntry, formattedMessage: '\x1b[31mred\x1b[0m' });
+
+      expect(writes).toEqual(['red\n']);
+    });
+
+    test('uses console.log when useStdout is false', () => {
+      const transport = new ConsoleTransport({ name: 'console', useStdout: false });
+      // A patched console.log reroutes on its own, so check the writer directly.
+      expect((transport as any).stdout).toBeNull();
+      expect((new ConsoleTransport({ name: 'console' }) as any).stdout).not.toBeNull();
+    });
+
+    test('routes through console.log once it has been patched', () => {
+      const transport = new ConsoleTransport({ name: 'console' });
+      const originalLog = console.log;
+      const logs: string[] = [];
+      console.log = (...args: any[]) => logs.push(args.join(' '));
+      try {
+        transport.log(mockEntry);
+      } finally {
+        console.log = originalLog;
+      }
+      transport.log(mockEntry);
+
+      expect(logs).toEqual(['[INFO] test message']);
+      expect(writes).toEqual(['[INFO] test message\n']);
+    });
+  });
+
   describe('BrowserTransport', () => {
     let originalConsoleLog: typeof console.log;
     let logs: string[];

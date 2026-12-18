@@ -45,4 +45,11 @@ export interface BrowserTransportConfig extends TransportConfig {
 export interface ConsoleTransportConfig extends TransportConfig {
   /** Set to false to strip ANSI colors before printing. Defaults to true. */
   useColors?: boolean;
+  /**
+   * On Node and Bun, lines are written straight to process.stdout, which is
+   * faster than console.log. Set to false to always go through console.log,
+   * e.g. when a tool patches console before plip loads. Defaults to true.
+   * Browsers, Deno and edge runtimes always use console.log.
+   */
+  useStdout?: boolean;
 }
