@@ -1,89 +1,84 @@
 import type { ColorFn } from '../types/config.js';
 
-const ESC = '\x1b[';
+const FG_CODES = {
+  black: 30,
+  red: 31,
+  green: 32,
+  yellow: 33,
+  blue: 34,
+  magenta: 35,
+  cyan: 36,
+  gray: 90,
+  brightBlue: 94,
+} as const;
 
-/** Open/close sequences of the wrappers built by `sgr`, so `compose` can fuse them. */
-const sgrSeqs = new WeakMap<ColorFn, { open: string; close: string }>();
+type FgName = keyof typeof FG_CODES;
+
+const sgrSeq = (code: number) => `\x1b[${code}m`;
+const FG_RESET = sgrSeq(39);
 
 /**
  * Wraps text in an SGR pair. Any reset of the same kind already inside `text`
  * is re-opened, so nesting two styles cannot truncate the outer one.
  */
 function sgr(open: number, close: number): ColorFn {
-  const openSeq = `${ESC}${open}m`;
-  const closeSeq = `${ESC}${close}m`;
+  const openSeq = sgrSeq(open);
+  const closeSeq = sgrSeq(close);
   const reopen = closeSeq + openSeq;
-
-  const fn: ColorFn = (text: string) =>
+  return (text: string) =>
     text.includes(closeSeq)
       ? openSeq + text.replaceAll(closeSeq, reopen) + closeSeq
       : openSeq + text + closeSeq;
-  sgrSeqs.set(fn, { open: openSeq, close: closeSeq });
-  return fn;
 }
 
-const FG_CLOSE = 39;
-
-const blackFg = sgr(30, FG_CLOSE);
-const redFg = sgr(31, FG_CLOSE);
-const greenFg = sgr(32, FG_CLOSE);
-const yellowFg = sgr(33, FG_CLOSE);
-const blueFg = sgr(34, FG_CLOSE);
-const magentaFg = sgr(35, FG_CLOSE);
-const cyanFg = sgr(36, FG_CLOSE);
-const blackBrightFg = sgr(90, FG_CLOSE);
-const blueBrightFg = sgr(94, FG_CLOSE);
-
 /**
- * `outer(inner(text))`. When both are `sgr` wrappers sharing a reset, the two
- * passes are fused into one with the same output: every reset inside `text`
- * re-opens both styles, and the inner reset re-opens the outer style.
+ * `fg(gray(text))` fused into one pass with the same output: every reset inside
+ * `text` re-opens both styles, and gray's reset re-opens `fg`.
  */
-const compose = (outer: ColorFn, inner: ColorFn): ColorFn => {
-  const o = sgrSeqs.get(outer);
-  const i = sgrSeqs.get(inner);
-  if (!o || !i || o.close !== i.close) return text => outer(inner(text));
-
-  const close = o.close;
-  const head = o.open + i.open;
-  const reopen = close + head;
-  const tail = close + o.open + close;
+function dimmed(code: number): ColorFn {
+  const open = sgrSeq(code);
+  const head = open + sgrSeq(FG_CODES.gray);
+  const reopen = FG_RESET + head;
+  const tail = FG_RESET + open + FG_RESET;
   return (text: string) =>
-    text.includes(close)
-      ? head + text.replaceAll(close, reopen) + tail
+    text.includes(FG_RESET)
+      ? head + text.replaceAll(FG_RESET, reopen) + tail
       : head + text + tail;
-};
+}
+
+const fg = {} as Record<FgName, ColorFn>;
+for (const name of Object.keys(FG_CODES) as FgName[]) fg[name] = sgr(FG_CODES[name], 39);
 
 /** Per-level colors, plus the general-purpose styles re-exported by the package. */
 export const colors = {
-  info: cyanFg,
-  infoDim: compose(cyanFg, blackBrightFg),
-  warn: yellowFg,
-  warnDim: compose(yellowFg, blackBrightFg),
-  error: redFg,
-  errorDim: compose(redFg, blackBrightFg),
-  success: greenFg,
-  successDim: compose(greenFg, blackBrightFg),
-  debug: magentaFg,
-  debugDim: compose(magentaFg, blackBrightFg),
-  trace: blueFg,
-  traceDim: compose(blueFg, blackBrightFg),
-  verbose: blackBrightFg,
-  verboseDim: blackFg,
+  info: fg.cyan,
+  infoDim: dimmed(FG_CODES.cyan),
+  warn: fg.yellow,
+  warnDim: dimmed(FG_CODES.yellow),
+  error: fg.red,
+  errorDim: dimmed(FG_CODES.red),
+  success: fg.green,
+  successDim: dimmed(FG_CODES.green),
+  debug: fg.magenta,
+  debugDim: dimmed(FG_CODES.magenta),
+  trace: fg.blue,
+  traceDim: dimmed(FG_CODES.blue),
+  verbose: fg.gray,
+  verboseDim: fg.black,
 
   bold: sgr(1, 22),
-  dim: blackBrightFg,
+  dim: fg.gray,
   italic: sgr(3, 23),
   underline: sgr(4, 24),
 
-  red: redFg,
-  green: greenFg,
-  yellow: yellowFg,
-  blue: blueFg,
-  magenta: magentaFg,
-  cyan: cyanFg,
-  gray: blackBrightFg,
-  brightBlue: blueBrightFg,
+  red: fg.red,
+  green: fg.green,
+  yellow: fg.yellow,
+  blue: fg.blue,
+  magenta: fg.magenta,
+  cyan: fg.cyan,
+  gray: fg.gray,
+  brightBlue: fg.brightBlue,
 } as const;
 
 /** Applies `colorFn` to `text`, or returns it untouched when disabled. */
@@ -92,70 +87,84 @@ export function colorize(text: string, colorFn: ColorFn, enabled: boolean = true
   return typeof colorFn === 'function' ? colorFn(text) : text;
 }
 
+const colorFunction = (colorFn: ColorFn) =>
+  (text: string, enabled: boolean = true) => colorize(text, colorFn, enabled);
+
+export const red = /*#__PURE__*/ colorFunction(fg.red);
+export const green = /*#__PURE__*/ colorFunction(fg.green);
+export const yellow = /*#__PURE__*/ colorFunction(fg.yellow);
+export const blue = /*#__PURE__*/ colorFunction(fg.blue);
+export const magenta = /*#__PURE__*/ colorFunction(fg.magenta);
+export const cyan = /*#__PURE__*/ colorFunction(fg.cyan);
+export const gray = /*#__PURE__*/ colorFunction(fg.gray);
+export const brightBlue = /*#__PURE__*/ colorFunction(fg.brightBlue);
+
 /** Removes ANSI SGR escape sequences from `text`. */
 export function stripColors(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/\x1b\[[0-9;]*m/g, '');
 }
 
-function createColorFunction(colorFn: ColorFn) {
-  return (text: string, enabled: boolean = true) => colorize(text, colorFn, enabled);
-}
-
-export const red = /*#__PURE__*/ createColorFunction(redFg);
-export const green = /*#__PURE__*/ createColorFunction(greenFg);
-export const yellow = /*#__PURE__*/ createColorFunction(yellowFg);
-export const blue = /*#__PURE__*/ createColorFunction(blueFg);
-export const magenta = /*#__PURE__*/ createColorFunction(magentaFg);
-export const cyan = /*#__PURE__*/ createColorFunction(cyanFg);
-export const gray = /*#__PURE__*/ createColorFunction(blackBrightFg);
-export const brightBlue = /*#__PURE__*/ createColorFunction(blueBrightFg);
-
 /** Reports whether `text` contains ANSI escape sequences. */
 export function hasColors(text: string): boolean {
   return text !== stripColors(text);
 }
 
+/** Token colors shared by both JSON highlighters. */
+const JSON_PALETTE = {
+  key: FG_CODES.blue,
+  string: FG_CODES.green,
+  boolean: FG_CODES.magenta,
+  null: FG_CODES.red,
+  number: FG_CODES.yellow,
+} as const;
+
 /** Highlights `code` when it is JSON; other languages are returned unchanged. */
 export function highlightCode(code: string, language?: string): string {
   try {
-    if (language === 'json' || code.trim().startsWith('{') || code.trim().startsWith('[')) {
+    const trimmed = code.trim();
+    if (language === 'json' || trimmed.startsWith('{') || trimmed.startsWith('[')) {
       return highlightJson(code);
     }
-
     return code;
   } catch {
     return code;
   }
 }
 
-// Matches whole JSON tokens (strings, numbers, literals) so that values which
-// themselves contain quotes or colons cannot be mis-highlighted.
+// Matches whole tokens so values that contain quotes or colons are not mis-highlighted.
 const JSON_TOKEN =
   /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g;
 
-function highlightJson(jsonString: string): string {
-  return jsonString.replace(JSON_TOKEN, (match, _token, colon) => {
-    if (colon !== undefined) return blueFg(match);
-    if (match.startsWith('"')) return greenFg(match);
-    if (match === 'true' || match === 'false') return magentaFg(match);
-    if (match === 'null') return redFg(match);
-    return yellowFg(match);
+const paint = {
+  key: sgr(JSON_PALETTE.key, 39),
+  string: sgr(JSON_PALETTE.string, 39),
+  boolean: sgr(JSON_PALETTE.boolean, 39),
+  null: sgr(JSON_PALETTE.null, 39),
+  number: sgr(JSON_PALETTE.number, 39),
+};
+
+function highlightJson(json: string): string {
+  return json.replace(JSON_TOKEN, (match, _token, colon) => {
+    if (colon !== undefined) return paint.key(match);
+    if (match.startsWith('"')) return paint.string(match);
+    if (match === 'true' || match === 'false') return paint.boolean(match);
+    if (match === 'null') return paint.null(match);
+    return paint.number(match);
   });
 }
 
-const KEY_OPEN = `${ESC}34m`;
-const STRING_OPEN = `${ESC}32m`;
-const BOOL_OPEN = `${ESC}35m`;
-const NULL_OPEN = `${ESC}31m`;
-const NUMBER_OPEN = `${ESC}33m`;
-const FG_RESET = `${ESC}${FG_CLOSE}m`;
+const KEY_OPEN = sgrSeq(JSON_PALETTE.key);
+const STRING_OPEN = sgrSeq(JSON_PALETTE.string);
+const BOOLEAN_OPEN = sgrSeq(JSON_PALETTE.boolean);
+const NULL_OPEN = sgrSeq(JSON_PALETTE.null);
+const NUMBER_OPEN = sgrSeq(JSON_PALETTE.number);
 
 /**
- * Same output as `highlightJson`, but only for text produced by
- * `JSON.stringify`: tokens are found in one pass without a regex. Such text is
- * valid JSON with no raw escape characters, so no token needs a reset re-opened
- * and keys are always followed directly by their colon.
+ * Same output as `highlightJson`, but valid only for `JSON.stringify` output,
+ * which lets it find tokens in one regex-free pass: such text has no raw escape
+ * characters (so no reset needs re-opening) and every key is directly followed
+ * by its colon.
  */
 export function highlightStringifiedJson(json: string): string {
   let out = '';
@@ -185,10 +194,10 @@ export function highlightStringifiedJson(json: string): string {
       }
     } else if (c === 116 /* t */) {
       end = i + 4;
-      open = BOOL_OPEN;
+      open = BOOLEAN_OPEN;
     } else if (c === 102 /* f */) {
       end = i + 5;
-      open = BOOL_OPEN;
+      open = BOOLEAN_OPEN;
     } else if (c === 110 /* n */) {
       end = i + 4;
       open = NULL_OPEN;
@@ -219,13 +228,12 @@ export function highlightStringifiedJson(json: string): string {
 }
 
 /** Serializes `obj` as pretty JSON, optionally syntax-highlighted. */
-export function formatObject(obj: any, enableColors: boolean = true): string {
+export function formatObject(obj: unknown, enableColors: boolean = true): string {
   if (typeof obj === 'string') return obj;
 
-  const jsonString = JSON.stringify(obj, null, 2);
+  const json = JSON.stringify(obj, null, 2);
+  if (!enableColors) return json;
 
-  if (!enableColors) return jsonString;
-
-  // `JSON.stringify` yields undefined for functions, symbols and undefined.
-  return typeof jsonString === 'string' ? highlightStringifiedJson(jsonString) : jsonString;
+  // JSON.stringify returns undefined for functions, symbols and undefined.
+  return typeof json === 'string' ? highlightStringifiedJson(json) : json;
 }
