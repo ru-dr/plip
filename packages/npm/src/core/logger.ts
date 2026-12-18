@@ -55,11 +55,25 @@ export class PlipLogger implements Logger {
     return new PlipLogger(updatedConfig, this.theme, this.context, this.transportManager);
   }
 
+  /**
+   * Level gating is resolved once per instance: config is fixed for a logger
+   * (derivations create new ones), and NODE_ENV is documented as read at
+   * creation, so the per-call check is a single property lookup.
+   */
+  private enabled: Partial<Record<LogLevel, boolean>> | undefined;
+
+  private resolveEnabled(): Partial<Record<LogLevel, boolean>> {
+    const enabled: Partial<Record<LogLevel, boolean>> = {};
+    const { silent, devOnly, minLevel, enabledLevels } = this.config;
+    if (silent || (devOnly && !isDevelopment())) return enabled;
+    for (const level of enabledLevels) {
+      if (!minLevel || meetsMinLevel(level, minLevel)) enabled[level] = true;
+    }
+    return enabled;
+  }
+
   private shouldLog(level: LogLevel): boolean {
-    if (this.config.silent) return false;
-    if (this.config.devOnly && !isDevelopment()) return false;
-    if (this.config.minLevel && !meetsMinLevel(level, this.config.minLevel)) return false;
-    return this.config.enabledLevels.includes(level);
+    return (this.enabled ??= this.resolveEnabled())[level] === true;
   }
 
   /**
