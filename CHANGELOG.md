@@ -5,7 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-18
+
+A performance release: logging is 3–4× faster with byte-identical output. See
+**Behavior changes** below before upgrading.
 
 ### Changed
 - Faster logging: a call now runs synchronously from start to finish. Before, each
@@ -38,18 +41,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `BrowserTransport` keeps stored entries in memory instead of parsing and
   re-serializing the whole array on every call. Storage is no longer re-read
   between calls, so a second tab writing the same key overwrites it.
+- Internal cleanup across the package: duplicated logic removed, presets and the
+  theme derived from the defaults, and transports share one entry serializer. No
+  public API change.
 
 ### Added
 - `ConsoleTransportConfig.useStdout` (default `true`): set `false` to always log
   through `console.log`, for setups that patch the console before plip loads.
+- `BaseTransport` takes its config type as a generic parameter
+  (`BaseTransport<C extends TransportConfig = TransportConfig>`), so custom
+  transports get a typed `this.config`. Existing subclasses compile unchanged.
 
 ### Fixed
 - `RemoteTransport` keeps one request in flight, with at most 1000 entries each.
   A burst of 200k entries used to start 20,000 concurrent requests.
 
-Output is byte-identical to 2.0.1. Level methods still return a promise that
+### Behavior changes
+Output is byte-identical to 2.0.1, level methods still return a promise that
 resolves once asynchronous transports finish, and transport errors still reach
-`onError`.
+`onError`. These details did change:
+- Console output on Node and Bun is written to `process.stdout`. A spy or mock on
+  `console.log` installed *before* plip is imported (for example in a Jest setup
+  file) no longer sees it; pass `useStdout: false` to a `ConsoleTransport` to keep
+  the old routing. Spies installed after import still work.
+- `devOnly` reads `NODE_ENV` once per logger, on its first log call.
+- `RemoteTransport` sends one request at a time.
+- `BrowserTransport` does not re-read storage between calls.
+- Objects' `toJSON` methods and getters run once per log call instead of twice
+  when syntax highlighting is on.
+- `csrConfig.enabledLevels` lists the same levels in the standard order, and
+  `createPlip()` no longer sets `minLevel` and `onError` keys to `undefined`.
 
 ## [2.0.1] - 2026-08-18
 
