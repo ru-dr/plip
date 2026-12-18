@@ -10,7 +10,7 @@ describe('Formatters', () => {
     message: 'test message',
     formattedMessage: '[INFO] test message',
     timestamp: new Date('2024-01-01T10:00:00.000Z'),
-    context: { userId: 123, sessionId: 'abc123' },
+    fields: { userId: 123, sessionId: 'abc123' },
     requestId: 'req_456',
     args: ['test message'],
   };
@@ -24,7 +24,8 @@ describe('Formatters', () => {
       expect(parsed.level).toBe('info');
       expect(parsed.message).toBe('test message');
       expect(parsed.timestamp).toBe('2024-01-01T10:00:00.000Z');
-      expect(parsed.context).toEqual({ userId: 123, sessionId: 'abc123' });
+      expect(parsed.userId).toBe(123);
+      expect(parsed.sessionId).toBe('abc123');
       expect(parsed.requestId).toBe('req_456');
     });
 
@@ -47,7 +48,7 @@ describe('Formatters', () => {
       const parsed = JSON.parse(result);
       
       expect(parsed.timestamp).toBeUndefined();
-      expect(parsed.context).toBeUndefined();
+      expect(parsed.userId).toBeUndefined();
       expect(parsed.requestId).toBeUndefined();
       expect(parsed.level).toBe('info');
       expect(parsed.message).toBe('test message');

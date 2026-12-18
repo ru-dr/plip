@@ -35,13 +35,26 @@ export interface PlipConfig {
 export type ResolvedPlipConfig =
   Required<Omit<PlipConfig, 'minLevel' | 'onError'>> & Pick<PlipConfig, 'minLevel' | 'onError'>;
 
+export interface SerializedError {
+  name: string;
+  message: string;
+  stack?: string;
+}
+
+/**
+ * One log call, split once by the logger: `message` holds the text arguments,
+ * `fields` the context merged with every plain-object argument (later keys
+ * win), and `err` every `Error` argument (an array when there are several).
+ */
 export interface LogEntry {
   level: LogLevel;
   message: string;
   timestamp: Date;
-  context?: Record<string, any>;
+  fields?: Record<string, unknown>;
+  err?: SerializedError | SerializedError[];
   requestId?: string;
-  args: any[];
+  /** The call's arguments, unchanged. */
+  args: unknown[];
 }
 
 export interface FormattedLogEntry extends LogEntry {

@@ -1,4 +1,4 @@
-export type { LogLevel, ColorFn, PlipTheme, PlipConfig, ResolvedPlipConfig, LogErrorHandler, LogEntry, FormattedLogEntry } from './config.js';
+export type { LogLevel, ColorFn, PlipTheme, PlipConfig, ResolvedPlipConfig, LogErrorHandler, LogEntry, FormattedLogEntry, SerializedError } from './config.js';
 export type {
   Transport,
   TransportConfig,

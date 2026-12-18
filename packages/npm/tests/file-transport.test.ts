@@ -11,7 +11,7 @@ function entry(message: string, level: LogLevel = 'info'): FormattedLogEntry {
     message,
     formattedMessage: `[${level.toUpperCase()}] ${message}`,
     timestamp: new Date('2024-01-01T00:00:00.000Z'),
-    context: { service: 'api' },
+    fields: { service: 'api' },
     requestId: 'req-1',
     args: [message],
   };
@@ -60,8 +60,8 @@ describe('FileTransport', () => {
       timestamp: '2024-01-01T00:00:00.000Z',
       level: 'info',
       message: 'first',
-      context: { service: 'api' },
       requestId: 'req-1',
+      service: 'api',
     });
     expect(JSON.parse(lines[1]!).level).toBe('error');
   });

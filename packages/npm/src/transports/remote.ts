@@ -1,7 +1,7 @@
 import type { RemoteTransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry } from '../types/config.js';
 import { BaseTransport } from '../core/transport.js';
-import { serializeEntry, type SerializedLogEntry } from './entry.js';
+import { toJsonRecord, type SerializedLogEntry } from '../formatters/record.js';
 
 const DEFAULT_BATCH_SIZE = 10;
 const DEFAULT_FLUSH_INTERVAL = 5000;
@@ -32,7 +32,7 @@ export class RemoteTransport extends BaseTransport<RemoteTransportConfig> {
   }
 
   log(entry: FormattedLogEntry): void {
-    this.batch.push(serializeEntry(entry));
+    this.batch.push(toJsonRecord(entry));
     if (!this.sending && this.batchFull) {
       void this.send();
     }

@@ -194,11 +194,19 @@ describe('Configuration flags', () => {
       .info('structured');
 
     const parsed = JSON.parse(consoleLogs[0]!);
+    expect(Object.keys(parsed)).toEqual(['level', 'message', 'requestId', 'service']);
     expect(parsed.level).toBe('info');
-    expect(parsed.message).toContain('structured');
-    expect(parsed.context).toEqual({ service: 'api' });
-    expect(typeof parsed.timestamp).toBe('string');
+    expect(parsed.message).toBe('structured');
+    expect(parsed.service).toBe('api');
     expect(typeof parsed.requestId).toBe('string');
+  });
+
+  test('structured output carries a timestamp only with enableTimestamp', () => {
+    createPlip({ devOnly: false, enableStructuredOutput: true }).info('no time');
+    createPlip({ devOnly: false, enableStructuredOutput: true, enableTimestamp: true }).info('timed');
+
+    expect(consoleLogs[0]).toBe('{"level":"info","message":"no time"}');
+    expect(consoleLogs[1]).toMatch(/^\{"timestamp":"\d{4}-\d{2}-\d{2}T[\d:.]+Z","level":"info","message":"timed"\}$/);
   });
 });
 

@@ -16,7 +16,7 @@ export {
   createCSRConfig
 } from './config.js';
 
-export type { LogLevel, ColorFn, PlipConfig, ResolvedPlipConfig, LogErrorHandler, PlipTheme, LogEntry, FormattedLogEntry } from '../types/config.js';
+export type { LogLevel, ColorFn, PlipConfig, ResolvedPlipConfig, LogErrorHandler, PlipTheme, LogEntry, FormattedLogEntry, SerializedError } from '../types/config.js';
 
 export const plip = loggerFactory.createCSRLogger();
 export const createPlip = (config: Partial<PlipConfig> = {}) => loggerFactory.create(config);

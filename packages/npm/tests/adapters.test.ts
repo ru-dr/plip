@@ -20,7 +20,7 @@ describe('ReactAdapter', () => {
 
     adapter.useLogger('UserCard').info('rendered');
 
-    expect(entries[0]!.context).toEqual({ component: 'UserCard' });
+    expect(entries[0]!.fields).toEqual({ component: 'UserCard' });
   });
 
   test('useLogger returns the base logger when nothing would be added', () => {
@@ -42,7 +42,7 @@ describe('ReactAdapter', () => {
       label: 'Sign in',
     }).info('rendered');
 
-    expect(entries[0]!.context!['props']).toEqual({
+    expect(entries[0]!.fields!['props']).toEqual({
       password: '[REDACTED]',
       authToken: '[REDACTED]',
       onClick: '[Function]',
@@ -60,9 +60,8 @@ describe('ReactAdapter', () => {
     });
 
     expect(entries[0]!.level).toBe('error');
-    expect(entries[0]!.message).toContain('React Error Boundary: Page');
-    expect(entries[0]!.message).toContain('render failed');
-    expect(entries[0]!.message).toContain('at Page');
+    expect(entries[0]!.message).toBe('React Error Boundary: Page');
+    expect(entries[0]!.fields).toMatchObject({ error: 'render failed', componentStack: 'at Page', component: 'Page' });
   });
 
   test('lifecycle hooks are inert unless logLifecycle is enabled', () => {
@@ -129,7 +128,7 @@ describe('NextJSAdapter', () => {
 
     new NextJSAdapter(logger).withRequest(request()).info('handled');
 
-    expect(entries[0]!.context).toMatchObject({
+    expect(entries[0]!.fields).toMatchObject({
       method: 'GET',
       url: 'https://app.dev/api/users',
       pathname: '/api/users',
@@ -148,7 +147,7 @@ describe('NextJSAdapter', () => {
 
     new NextJSAdapter(logger).withRequest(request()).info('handled');
 
-    const headers = entries[0]!.context!['headers'];
+    const headers = entries[0]!.fields!['headers'] as Record<string, string>;
     expect(headers.authorization).toBe('[REDACTED]');
     expect(headers.cookie).toBe('[REDACTED]');
     expect(headers['x-custom']).toBe('keep');
@@ -161,8 +160,8 @@ describe('NextJSAdapter', () => {
     adapter.withRequest(request({ headers: new Map([['user-agent', 'from-map']]) })).info('a');
     adapter.withRequest(request({ headers: { 'user-agent': 'from-object' } })).info('b');
 
-    expect(entries[0]!.context!['userAgent']).toBe('from-map');
-    expect(entries[1]!.context!['userAgent']).toBe('from-object');
+    expect(entries[0]!.fields!['userAgent']).toBe('from-map');
+    expect(entries[1]!.fields!['userAgent']).toBe('from-object');
   });
 
   test('falls back to forwarding headers for the client ip', () => {
@@ -172,8 +171,8 @@ describe('NextJSAdapter', () => {
     adapter.withRequest(request()).info('a');
     adapter.withRequest(request({ ip: '198.51.100.9' })).info('b');
 
-    expect(entries[0]!.context!['ip']).toBe('203.0.113.1');
-    expect(entries[1]!.context!['ip']).toBe('198.51.100.9');
+    expect(entries[0]!.fields!['ip']).toBe('203.0.113.1');
+    expect(entries[1]!.fields!['ip']).toBe('198.51.100.9');
   });
 
   test('an inbound x-request-id wins over a generated one', () => {
@@ -183,8 +182,8 @@ describe('NextJSAdapter', () => {
     new NextJSAdapter(logger).withRequest(request({ headers })).info('a');
     new NextJSAdapter(logger).withRequest(request()).info('b');
 
-    expect(entries[0]!.context!['requestId']).toBe('inbound-id');
-    expect(entries[1]!.context!['requestId']).toMatch(/^req_\d+_/);
+    expect(entries[0]!.fields!['requestId']).toBe('inbound-id');
+    expect(entries[1]!.fields!['requestId']).toMatch(/^req_\d+_/);
   });
 
   test('middleware logs start and completion', () => {
@@ -207,7 +206,7 @@ describe('NextJSAdapter', () => {
 
     expect(entries[1]!.level).toBe('error');
     expect(entries[1]!.message).toContain('Request failed');
-    expect(entries[1]!.message).toContain('handler blew up');
+    expect(entries[1]!.fields).toMatchObject({ error: 'handler blew up', status: 500 });
   });
 
   test('withAPIRoute logs success and rethrows failures', async () => {
@@ -223,6 +222,6 @@ describe('NextJSAdapter', () => {
     });
     await expect(bad(request())).rejects.toThrow('route failed');
     expect(entries[3]!.level).toBe('error');
-    expect(entries[3]!.message).toContain('route failed');
+    expect(entries[3]!.fields).toMatchObject({ error: 'route failed' });
   });
 });

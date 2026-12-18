@@ -20,13 +20,13 @@ class FakeStorage {
   }
 }
 
-function entry(message: string, level: LogLevel = 'info', context?: Record<string, any>): FormattedLogEntry {
+function entry(message: string, level: LogLevel = 'info', fields?: Record<string, unknown>): FormattedLogEntry {
   return {
     level,
     message,
     formattedMessage: `[${level.toUpperCase()}] ${message}`,
     timestamp: new Date('2024-01-01T00:00:00.000Z'),
-    context,
+    fields,
     requestId: 'req-1',
     args: [message],
   };
@@ -73,7 +73,7 @@ describe('BrowserTransport', () => {
     expect(groups).toHaveLength(0);
   });
 
-  test('groups output when a context is present and grouping is enabled', () => {
+  test('groups output when fields are present and grouping is enabled', () => {
     const transport = new BrowserTransport({ name: 'browser', enableConsoleGroup: true });
 
     transport.log(entry('grouped', 'warn', { userId: 7 }));
@@ -82,7 +82,7 @@ describe('BrowserTransport', () => {
     expect(logs.join(' ')).toContain('Request ID:');
   });
 
-  test('does not group when the context is empty', () => {
+  test('does not group when the fields are empty', () => {
     const transport = new BrowserTransport({ name: 'browser', enableConsoleGroup: true });
 
     transport.log(entry('plain', 'info', {}));
@@ -101,8 +101,8 @@ describe('BrowserTransport', () => {
         timestamp: '2024-01-01T00:00:00.000Z',
         level: 'error',
         message: 'stored',
-        context: { a: 1 },
         requestId: 'req-1',
+        a: 1,
       },
     ]);
     expect(storage.getItem('plip-logs')).not.toBeNull();

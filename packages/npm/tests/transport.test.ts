@@ -23,7 +23,7 @@ describe('Transport System', () => {
       message: 'test message',
       formattedMessage: '[INFO] test message',
       timestamp: new Date(),
-      context: { key: 'value' },
+      fields: { key: 'value' },
       requestId: 'req_123',
       args: ['test message'],
     };

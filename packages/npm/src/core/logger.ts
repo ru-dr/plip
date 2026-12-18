@@ -1,15 +1,18 @@
 import type { Logger, LogTimer } from '../types/logger.js';
-import type { LogLevel, PlipConfig, ResolvedPlipConfig, PlipTheme, FormattedLogEntry } from '../types/config.js';
+import type { LogLevel, PlipConfig, ResolvedPlipConfig, PlipTheme, FormattedLogEntry, LogEntry, SerializedError } from '../types/config.js';
 import type { Transport } from '../types/transport.js';
 import { TransportManager } from './transport.js';
 import { meetsMinLevel } from './levels.js';
 import { highlightStringifiedJson } from '../utils/colors.js';
 import { isDevelopment } from '../utils/env.js';
 import { toIsoString } from '../utils/time.js';
+import { encodeFields, jsonLine, type JsonRecordOptions } from '../formatters/record.js';
 
 type LevelMethod = (...args: any[]) => Promise<void>;
 
 const RESOLVED: Promise<void> = Promise.resolve();
+const WITH_TIMESTAMP: JsonRecordOptions = { timestamp: true };
+const WITHOUT_TIMESTAMP: JsonRecordOptions = { timestamp: false };
 
 function randomId(): string {
   const cryptoObj = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -29,6 +32,28 @@ function stringifyArg(arg: unknown): string {
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && value.constructor === Object;
 }
+
+/** Text form of a non-field, non-error argument inside `message`. */
+function messagePart(arg: unknown): string {
+  if (typeof arg === 'string') return arg;
+  if (arg === null || typeof arg !== 'object') {
+    return arg === undefined || typeof arg === 'function' || typeof arg === 'symbol' ? '' : String(arg);
+  }
+  return JSON.stringify(arg) ?? '';
+}
+
+function serializeError(error: Error): SerializedError {
+  const serialized: SerializedError = { name: error.name, message: error.message };
+  if (error.stack) serialized.stack = error.stack;
+  return serialized;
+}
+
+function hasKeys(object: Record<string, unknown>): boolean {
+  for (const _ in object) return true;
+  return false;
+}
+
+type SplitArgs = Pick<LogEntry, 'message' | 'fields' | 'err'>;
 
 export class PlipLogger implements Logger {
   private readonly config: ResolvedPlipConfig;
@@ -99,35 +124,64 @@ export class PlipLogger implements Logger {
   }
 
   private buildEntry(level: LogLevel, args: any[]): FormattedLogEntry {
-    const { includeContext, includeRequestId, enableStructuredOutput, enableSyntaxHighlighting, enableColors } = this.config;
-    const finalArgs = this.hasContext && includeContext ? this.mergeContext(args) : args;
-
-    // `message` stays free of ANSI codes for file and remote sinks; only `formattedMessage` is colored.
-    let message: string;
-    let highlighted: string;
-    if (!enableStructuredOutput && enableSyntaxHighlighting && enableColors) {
-      [message, highlighted] = this.joinArgsHighlighted(finalArgs);
-    } else {
-      message = highlighted = this.joinArgs(finalArgs);
-    }
-
-    const timestamp = new Date();
+    const { includeContext, includeRequestId, enableStructuredOutput } = this.config;
+    const withContext = this.hasContext && includeContext;
+    const { message, fields, err } = this.splitArgs(args, withContext);
     const entry: FormattedLogEntry = {
       level,
       message,
       formattedMessage: '',
-      timestamp,
-      context: includeContext ? this.context : undefined,
+      timestamp: new Date(),
+      fields,
+      err,
       requestId: includeRequestId ? this.resolveRequestId() : undefined,
-      args: finalArgs,
+      args,
     };
     entry.formattedMessage = enableStructuredOutput
       ? this.formatJsonLine(entry)
-      : this.formatMessage(level, highlighted, timestamp);
+      : this.formatText(entry, withContext ? this.mergeContext(args) : args);
     return entry;
   }
 
-  /** Folds context into a trailing plain object so callers get one merged payload. */
+  /** Strings and scalars form `message`, plain objects merge into `fields`, errors become `err`. */
+  private splitArgs(args: any[], withContext: boolean): SplitArgs {
+    let message = '';
+    let parts = 0;
+    let fields: Record<string, unknown> | undefined = withContext ? this.context : undefined;
+    let ownsFields = false;
+    let err: SerializedError | SerializedError[] | undefined;
+
+    for (const arg of args) {
+      if (arg instanceof Error) {
+        const serialized = serializeError(arg);
+        err = err === undefined ? serialized : Array.isArray(err) ? [...err, serialized] : [err, serialized];
+      } else if (isPlainObject(arg) && typeof arg['toJSON'] !== 'function') {
+        // The first source is shared, not copied; a copy is made only to merge into it.
+        if (fields === undefined) {
+          fields = arg;
+        } else {
+          if (!ownsFields) {
+            fields = { ...fields };
+            ownsFields = true;
+          }
+          Object.assign(fields, arg);
+        }
+      } else {
+        message += parts++ === 0 ? messagePart(arg) : ' ' + messagePart(arg);
+      }
+    }
+
+    return { message, fields: fields && hasKeys(fields) ? fields : undefined, err };
+  }
+
+  /** The 2.x console look, rendered from the arguments with context folded in. */
+  private formatText(entry: FormattedLogEntry, args: any[]): string {
+    const { enableSyntaxHighlighting, enableColors } = this.config;
+    const text = enableSyntaxHighlighting && enableColors ? this.joinArgsHighlighted(args) : this.joinArgs(args);
+    return this.formatMessage(entry.level, text, entry.timestamp);
+  }
+
+  /** Folds context into a trailing plain object, the way the console has always shown it. */
   private mergeContext(args: any[]): any[] {
     const last = args.length - 1;
     if (!isPlainObject(args[last])) return [...args, this.context];
@@ -146,20 +200,15 @@ export class PlipLogger implements Logger {
   }
 
   /** Each object is serialized once; the highlighter runs on that same JSON. */
-  private joinArgsHighlighted(args: any[]): [plain: string, highlighted: string] {
-    let plain = '';
-    let highlighted = '';
+  private joinArgsHighlighted(args: any[]): string {
+    let out = '';
     for (let i = 0; i < args.length; i++) {
-      if (i > 0) {
-        plain += ' ';
-        highlighted += ' ';
-      }
+      if (i > 0) out += ' ';
       const arg = args[i];
       const text = stringifyArg(arg);
-      plain += text;
-      highlighted += typeof arg === 'string' || arg instanceof Error ? text : highlightStringifiedJson(text);
+      out += typeof arg === 'string' || arg instanceof Error ? text : highlightStringifiedJson(text);
     }
-    return [plain, highlighted];
+    return out;
   }
 
   private formatMessage(level: LogLevel, message: string, timestamp: Date): string {
@@ -173,13 +222,12 @@ export class PlipLogger implements Logger {
     return `${prefix}${levelColor ? levelColor(levelText) : levelText} ${messageColor ? messageColor(message) : message}`;
   }
 
-  /** Byte-identical to `JsonFormatter.format` with default options, without re-serializing context. */
+  /** Same line as `formatJsonLine`; context-only fields reuse the context's encoding. */
   private formatJsonLine(entry: FormattedLogEntry): string {
-    this.contextJson ??= entry.context ? ',"context":' + JSON.stringify(entry.context) : '';
-    let line = '{"timestamp":"' + toIsoString(entry.timestamp) + '","level":"' + entry.level +
-      '","message":' + JSON.stringify(entry.message) + this.contextJson;
-    if (entry.requestId) line += ',"requestId":' + JSON.stringify(entry.requestId);
-    return line + '}';
+    const fieldsJson = entry.fields === this.context
+      ? this.contextJson ??= encodeFields(this.context)
+      : encodeFields(entry.fields);
+    return jsonLine(entry, this.config.enableTimestamp ? WITH_TIMESTAMP : WITHOUT_TIMESTAMP, fieldsJson);
   }
 
   /** A string `requestId` in the context wins; otherwise one id per logger instance. */

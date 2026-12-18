@@ -1,40 +1,35 @@
 import type { FormattedLogEntry } from '../types/config.js';
-import { toIsoString } from '../utils/time.js';
+import { formatJsonLine, toJsonRecord, type JsonRecordOptions } from './record.js';
 
 export interface JsonFormatterOptions {
   includeTimestamp?: boolean;
   includeLevel?: boolean;
   includeMessage?: boolean;
+  /** Writes `fields` (context plus plain-object arguments). */
   includeContext?: boolean;
   includeRequestId?: boolean;
   pretty?: boolean;
 }
 
-/** Formats entries as one JSON object each. Every field is included by default. */
+/** Formats entries as one JSON object each. Every key is included by default. */
 export class JsonFormatter {
-  private readonly options: Readonly<Required<JsonFormatterOptions>>;
+  private readonly record: Readonly<JsonRecordOptions>;
+  private readonly pretty: boolean;
 
   constructor(options: JsonFormatterOptions = {}) {
-    this.options = {
-      includeTimestamp: options.includeTimestamp ?? true,
-      includeLevel: options.includeLevel ?? true,
-      includeMessage: options.includeMessage ?? true,
-      includeContext: options.includeContext ?? true,
-      includeRequestId: options.includeRequestId ?? true,
-      pretty: options.pretty ?? false,
+    this.record = {
+      timestamp: options.includeTimestamp ?? true,
+      level: options.includeLevel ?? true,
+      message: options.includeMessage ?? true,
+      fields: options.includeContext ?? true,
+      requestId: options.includeRequestId ?? true,
     };
+    this.pretty = options.pretty ?? false;
   }
 
   format(entry: FormattedLogEntry): string {
-    const { options } = this;
-    const output: Record<string, unknown> = {};
-
-    if (options.includeTimestamp) output.timestamp = toIsoString(entry.timestamp);
-    if (options.includeLevel) output.level = entry.level;
-    if (options.includeMessage) output.message = entry.message;
-    if (options.includeContext && entry.context) output.context = entry.context;
-    if (options.includeRequestId && entry.requestId) output.requestId = entry.requestId;
-
-    return JSON.stringify(output, null, options.pretty ? 2 : undefined);
+    return this.pretty
+      ? JSON.stringify(toJsonRecord(entry, this.record), null, 2)
+      : formatJsonLine(entry, this.record);
   }
 }

@@ -1,7 +1,7 @@
 import type { BrowserTransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry } from '../types/config.js';
 import { BaseTransport } from '../core/transport.js';
-import { serializeEntry, type SerializedLogEntry } from './entry.js';
+import { toJsonRecord, type SerializedLogEntry } from '../formatters/record.js';
 
 const DEFAULT_STORAGE_KEY = 'plip-logs';
 const DEFAULT_MAX_STORAGE_SIZE = 1024 * 1024;
@@ -33,9 +33,9 @@ export class BrowserTransport extends BaseTransport<BrowserTransportConfig> {
   log(entry: FormattedLogEntry): void {
     const { enableConsoleGroup, useLocalStorage } = this.config;
 
-    if (enableConsoleGroup && entry.context && Object.keys(entry.context).length > 0) {
+    if (enableConsoleGroup && entry.fields && Object.keys(entry.fields).length > 0) {
       console.group(`${entry.level.toUpperCase()}: ${entry.message}`);
-      console.log('Context:', entry.context);
+      console.log('Context:', entry.fields);
       if (entry.requestId) console.log('Request ID:', entry.requestId);
       console.groupEnd();
     } else {
@@ -74,7 +74,7 @@ export class BrowserTransport extends BaseTransport<BrowserTransportConfig> {
 
     try {
       const parts = this.loadParts(storage, key);
-      const part = JSON.stringify(serializeEntry(entry));
+      const part = JSON.stringify(toJsonRecord(entry));
       parts.push(part);
       this.partsLength += part.length + 1;
 
