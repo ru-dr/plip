@@ -7,6 +7,8 @@ import { JsonFormatter } from '../formatters/json.js';
 import { formatObject } from '../utils/colors.js';
 import { isDevelopment } from '../utils/env.js';
 
+const RESOLVED: Promise<void> = Promise.resolve();
+
 function randomId(): string {
   const cryptoObj = (globalThis as any).crypto;
   if (typeof cryptoObj?.randomUUID === 'function') {
@@ -21,6 +23,8 @@ export class PlipLogger implements Logger {
   private config: ResolvedPlipConfig;
   private theme: PlipTheme;
   private context: Record<string, any>;
+  /** Context is fixed per instance (derivations create new loggers). */
+  private hasContext: boolean;
   private transportManager: TransportManager;
   private requestId?: string;
 
@@ -33,6 +37,7 @@ export class PlipLogger implements Logger {
     this.config = config;
     this.theme = theme;
     this.context = context;
+    this.hasContext = Object.keys(context).length > 0;
 
     // Derived loggers share the parent's manager so transport lifecycle stays
     // consistent across a logger family.
@@ -102,13 +107,33 @@ export class PlipLogger implements Logger {
     return JSON.stringify(arg, null, 2);
   }
 
-  private async log(level: LogLevel, ...args: any[]): Promise<void> {
-    if (!this.shouldLog(level)) return;
+  /**
+   * Runs synchronously so a call costs no promise or await continuation unless
+   * a transport is actually asynchronous. A synchronous failure while building
+   * the entry is surfaced as a rejected promise, as it was when this was async.
+   */
+  private log(level: LogLevel, args: any[]): Promise<void> {
+    try {
+      return this.transportManager.dispatch(this.buildEntry(level, args), this.config.onError);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
 
+  private joinArgs(args: any[], colorize: boolean): string {
+    let out = '';
+    for (let i = 0; i < args.length; i++) {
+      if (i > 0) out += ' ';
+      out += this.processArgument(args[i], colorize);
+    }
+    return out;
+  }
+
+  private buildEntry(level: LogLevel, args: any[]): FormattedLogEntry {
     // Context is folded into the trailing plain object when there is one, so
     // callers get a single merged payload rather than two objects.
     let processedArgs = args;
-    if (Object.keys(this.context).length > 0 && this.config.includeContext) {
+    if (this.hasContext && this.config.includeContext) {
       const lastArgIndex = args.length - 1;
       const lastArg = args[lastArgIndex];
 
@@ -124,16 +149,12 @@ export class PlipLogger implements Logger {
 
     // `message` stays free of ANSI codes so file and remote sinks get clean
     // text; only `formattedMessage` carries colors.
-    const message = processedArgs.map(arg => this.processArgument(arg, false)).join(" ");
-    const highlight = this.config.enableSyntaxHighlighting && this.config.enableColors;
-    const highlighted = highlight
-      ? processedArgs.map(arg => this.processArgument(arg, true)).join(" ")
-      : message;
+    const message = this.joinArgs(processedArgs, false);
     const timestamp = new Date();
     const entry: FormattedLogEntry = {
       level,
       message,
-      formattedMessage: this.formatMessage(level, highlighted, timestamp),
+      formattedMessage: '',
       timestamp,
       context: this.config.includeContext ? this.context : undefined,
       requestId: this.config.includeRequestId ? this.resolveRequestId() : undefined,
@@ -144,9 +165,13 @@ export class PlipLogger implements Logger {
     // aggregators receive one JSON object per line.
     if (this.config.enableStructuredOutput) {
       entry.formattedMessage = PlipLogger.jsonFormatter.format(entry);
+    } else {
+      const highlight = this.config.enableSyntaxHighlighting && this.config.enableColors;
+      const highlighted = highlight ? this.joinArgs(processedArgs, true) : message;
+      entry.formattedMessage = this.formatMessage(level, highlighted, timestamp);
     }
 
-    await this.transportManager.log(entry, this.config.onError);
+    return entry;
   }
 
   /** Resolves once every transport has drained its pending writes. */
@@ -154,13 +179,14 @@ export class PlipLogger implements Logger {
     return this.transportManager.flush();
   }
 
-  info = (...args: any[]) => this.log("info", ...args);
-  warn = (...args: any[]) => this.log("warn", ...args);
-  error = (...args: any[]) => this.log("error", ...args);
-  success = (...args: any[]) => this.log("success", ...args);
-  debug = (...args: any[]) => this.log("debug", ...args);
-  trace = (...args: any[]) => this.log("trace", ...args);
-  verbose = (...args: any[]) => this.log("verbose", ...args);
+  // Filtered calls return a shared resolved promise without building anything.
+  info = (...args: any[]): Promise<void> => this.shouldLog("info") ? this.log("info", args) : RESOLVED;
+  warn = (...args: any[]): Promise<void> => this.shouldLog("warn") ? this.log("warn", args) : RESOLVED;
+  error = (...args: any[]): Promise<void> => this.shouldLog("error") ? this.log("error", args) : RESOLVED;
+  success = (...args: any[]): Promise<void> => this.shouldLog("success") ? this.log("success", args) : RESOLVED;
+  debug = (...args: any[]): Promise<void> => this.shouldLog("debug") ? this.log("debug", args) : RESOLVED;
+  trace = (...args: any[]): Promise<void> => this.shouldLog("trace") ? this.log("trace", args) : RESOLVED;
+  verbose = (...args: any[]): Promise<void> => this.shouldLog("verbose") ? this.log("verbose", args) : RESOLVED;
 
   silent(): Logger {
     return this.configure({ silent: true });

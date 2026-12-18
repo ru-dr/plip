@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Faster logging: a call now runs synchronously from start to finish. Before, each
+  call went through two nested `async` functions, which cost two promises plus await
+  continuations, even for a call below the level threshold that printed nothing. A
+  promise is now created only when a transport returns one. A filtered-out call
+  returns a shared, already-resolved promise and builds nothing. Measured on Node 22
+  (stdout to `/dev/null`, median of 5 runs): plain text 327k → 982k calls/s, JSON
+  224k → 550k, child logger 192k → 498k, filtered-out 18M → 44M.
+- Less work per call: structured-output mode no longer builds the text line it then
+  discards, whether a logger has context is decided once per instance, and argument
+  joining no longer creates temporary arrays.
+
+Output is byte-identical to 2.0.1. Level methods still return a promise that
+resolves once asynchronous transports finish, and transport errors still reach
+`onError`.
+
 ## [2.0.1] - 2026-08-18
 
 No runtime changes; the published `dist/` output is identical to 2.0.0.

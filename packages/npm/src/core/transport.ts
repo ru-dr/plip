@@ -37,6 +37,9 @@ export abstract class BaseTransport implements Transport {
   }
 }
 
+const RESOLVED: Promise<void> = Promise.resolve();
+const noop = (): void => {};
+
 export class TransportManager {
   private transports: Map<string, Transport> = new Map();
   private inFlight: Set<Promise<unknown>> = new Set();
@@ -70,8 +73,17 @@ export class TransportManager {
     return this.transports.get(name);
   }
 
-  async log(entry: FormattedLogEntry, onError?: LogErrorHandler): Promise<void> {
-    const promises: Promise<unknown>[] = [];
+  log(entry: FormattedLogEntry, onError?: LogErrorHandler): Promise<void> {
+    return this.dispatch(entry, onError);
+  }
+
+  /**
+   * Delivers synchronously to every transport. A promise is allocated only
+   * when some transport returns one; otherwise a shared resolved promise is
+   * returned.
+   */
+  dispatch(entry: FormattedLogEntry, onError?: LogErrorHandler): Promise<void> {
+    let promises: Promise<unknown>[] | undefined;
 
     for (const transport of this.transports.values()) {
       if (transport.shouldLog && !transport.shouldLog(entry.level)) continue;
@@ -81,16 +93,14 @@ export class TransportManager {
       try {
         const result = transport.log(entry);
         if (result instanceof Promise) {
-          promises.push(this.track(result.catch(error => this.report(error, transport.name, onError))));
+          (promises ??= []).push(this.track(result.catch(error => this.report(error, transport.name, onError))));
         }
       } catch (error) {
         this.report(error, transport.name, onError);
       }
     }
 
-    if (promises.length > 0) {
-      await Promise.all(promises);
-    }
+    return promises ? Promise.all(promises).then(noop) : RESOLVED;
   }
 
   /** Resolves once every transport has drained its pending work. */
