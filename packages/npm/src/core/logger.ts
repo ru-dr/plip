@@ -4,7 +4,7 @@ import type { Transport } from '../types/transport.js';
 import { TransportManager } from './transport.js';
 import { meetsMinLevel } from './levels.js';
 import { JsonFormatter } from '../formatters/json.js';
-import { formatObject } from '../utils/colors.js';
+import { highlightStringifiedJson } from '../utils/colors.js';
 import { isDevelopment } from '../utils/env.js';
 
 const RESOLVED: Promise<void> = Promise.resolve();
@@ -91,17 +91,13 @@ export class PlipLogger implements Logger {
     return `${prefix}${coloredLevel} ${coloredMessage}`;
   }
 
-  private processArgument(arg: any, colorize: boolean): string {
+  private processArgument(arg: any): string {
     if (typeof arg === "string") {
       return arg;
     }
 
     if (arg instanceof Error) {
       return arg.stack || `${arg.name}: ${arg.message}`;
-    }
-
-    if (colorize && this.config.enableSyntaxHighlighting && this.config.enableColors) {
-      return formatObject(arg, true);
     }
 
     return JSON.stringify(arg, null, 2);
@@ -120,15 +116,34 @@ export class PlipLogger implements Logger {
     }
   }
 
-  private joinArgs(args: any[], colorize: boolean): string {
+  private joinArgs(args: any[]): string {
     let out = '';
     for (let i = 0; i < args.length; i++) {
       if (i > 0) out += ' ';
-      // JSON.stringify yields undefined for undefined, functions and symbols;
-      // render those as empty, as Array.prototype.join did.
-      out += this.processArgument(args[i], colorize) ?? '';
+      out += this.processArgument(args[i]) ?? '';
     }
     return out;
+  }
+
+  /**
+   * Builds the plain and the highlighted text together, so each object is
+   * serialized once and the highlighter runs on that same JSON.
+   */
+  private joinArgsHighlighted(args: any[]): [plain: string, highlighted: string] {
+    let plain = '';
+    let highlighted = '';
+    for (let i = 0; i < args.length; i++) {
+      if (i > 0) {
+        plain += ' ';
+        highlighted += ' ';
+      }
+      const text = this.processArgument(args[i]) ?? '';
+      plain += text;
+      highlighted += typeof args[i] === 'string' || args[i] instanceof Error || typeof text !== 'string'
+        ? text
+        : highlightStringifiedJson(text);
+    }
+    return [plain, highlighted];
   }
 
   private buildEntry(level: LogLevel, args: any[]): FormattedLogEntry {
@@ -151,7 +166,15 @@ export class PlipLogger implements Logger {
 
     // `message` stays free of ANSI codes so file and remote sinks get clean
     // text; only `formattedMessage` carries colors.
-    const message = this.joinArgs(processedArgs, false);
+    const highlight = !this.config.enableStructuredOutput
+      && this.config.enableSyntaxHighlighting && this.config.enableColors;
+    let message: string;
+    let highlighted: string;
+    if (highlight) {
+      [message, highlighted] = this.joinArgsHighlighted(processedArgs);
+    } else {
+      message = highlighted = this.joinArgs(processedArgs);
+    }
     const timestamp = new Date();
     const entry: FormattedLogEntry = {
       level,
@@ -168,8 +191,6 @@ export class PlipLogger implements Logger {
     if (this.config.enableStructuredOutput) {
       entry.formattedMessage = PlipLogger.jsonFormatter.format(entry);
     } else {
-      const highlight = this.config.enableSyntaxHighlighting && this.config.enableColors;
-      const highlighted = highlight ? this.joinArgs(processedArgs, true) : message;
       entry.formattedMessage = this.formatMessage(level, highlighted, timestamp);
     }
 
