@@ -1,14 +1,21 @@
 <div align="center">
 
-# Plip Logger
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/banner-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/public/banner.svg">
+  <img src="docs/public/banner.svg" alt="Plip" width="100%">
+</picture>
 
-*A delightful, colorful logging experience for modern applications*
+**Logs worth reading.**
 
-[![npm version](https://badgen.net/npm/v/@ru-dr/plip)](https://www.npmjs.com/package/@ru-dr/plip)
-[![License: MIT](https://badgen.net/badge/license/MIT/yellow)](https://opensource.org/licenses/MIT)
-[![TypeScript](https://badgen.net/badge/TypeScript/Ready/blue)](https://www.typescriptlang.org/)
+A TypeScript logger: coloured lines while you build, one flat JSON record per call once you ship.
 
-[Installation](#installation) • [Quick Start](#quick-start) • [Documentation](#api-documentation) • [Examples](#examples) • [Contributing](#contributing)
+[![npm](https://shieldcn.dev/badge/npm-v3.0.0-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/@ru-dr/plip)
+[![TypeScript](https://shieldcn.dev/badge/TypeScript-5-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Dependencies](https://shieldcn.dev/badge/dependencies-0-black.svg)](packages/npm/package.json)
+[![License](https://shieldcn.dev/badge/license-MIT-black.svg)](LICENSE)
+
+[Installation](#installation) · [Quick start](#quick-start) · [Structured output](#structured-output) · [Docs](https://plip-logger.vercel.app) · [Migrating to 3.0](https://plip-logger.vercel.app/guide/migration-v3)
 
 </div>
 
