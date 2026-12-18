@@ -124,7 +124,9 @@ export class PlipLogger implements Logger {
     let out = '';
     for (let i = 0; i < args.length; i++) {
       if (i > 0) out += ' ';
-      out += this.processArgument(args[i], colorize);
+      // JSON.stringify yields undefined for undefined, functions and symbols;
+      // render those as empty, as Array.prototype.join did.
+      out += this.processArgument(args[i], colorize) ?? '';
     }
     return out;
   }

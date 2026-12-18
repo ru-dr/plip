@@ -26,6 +26,16 @@ describe('Regressions', () => {
     console.log = originalLog;
   });
 
+  test('undefined, function and symbol arguments render as empty, not "undefined"', () => {
+    const logger = createPlip({ devOnly: false, enableColors: false });
+
+    logger.info('a', undefined, 'b');
+    logger.info(() => 1, 'c');
+    logger.info(Symbol('s'));
+
+    expect(consoleLogs).toEqual(['[INFO] a  b', '[INFO]  c', '[INFO] ']);
+  });
+
   test('withColors(false) actually removes colors from output', () => {
     const logger = createPlip({ devOnly: false, enableColors: true });
 
