@@ -1,6 +1,8 @@
 import type { DefaultTheme } from 'vitepress'
 import { defineConfig } from 'vitepress'
 import { version } from '../../packages/npm/package.json'
+import plipLight from './theme/shiki/plip-light.json'
+import plipDark from './theme/shiki/plip-dark.json'
 
 const GETTING_STARTED: DefaultTheme.NavItemWithLink[] = [
   { text: 'Introduction', link: '/introduction' },
@@ -65,11 +67,18 @@ export default defineConfig({
   description: 'A beautiful yet powerful logging experience for modern applications.',
   base: '/',
   cleanUrls: true,
+  srcExclude: ['DESIGN.md'],
   lastUpdated: true,
   sitemap: {
     hostname: 'https://plip-logger.vercel.app'
   },
-    themeConfig: {    nav: [
+  markdown: {
+    theme: { light: plipLight as any, dark: plipDark as any }
+  },
+  themeConfig: {
+    logo: '/plip-2d-lavender.svg',
+    siteTitle: 'Plip',
+    nav: [
       {
         text: 'Guide',
         items: [
@@ -173,8 +182,8 @@ export default defineConfig({
       text: 'Suggest changes to this page'
     }
   },  head: [
-    ['meta', { name: 'theme-color', content: '#646cff' }],
-    ['link', { rel: 'icon', href: '/logo.svg', type: 'image/svg+xml' }],
+    ['meta', { name: 'theme-color', content: '#f5f4f0' }],
+    ['link', { rel: 'icon', href: '/plip-2d-lavender.svg', type: 'image/svg+xml' }],
     ['meta', { name: 'author', content: 'ru-dr' }],
     ['meta', { property: 'og:title', content: 'Plip - Beautiful Logging Experience' }],
     ['meta', { property: 'og:type', content: 'website' }],
