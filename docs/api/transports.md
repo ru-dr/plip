@@ -296,7 +296,7 @@ class CustomTransport extends BaseTransport {
   }
 
   log(entry: FormattedLogEntry): void {
-    // The same JSON line Plip's own sinks write
+    // The same JSON record Plip's own sinks write, as one line
     this.buffer.push(formatJsonLine(entry));
   }
 

@@ -271,7 +271,7 @@ export const logger = createPlip({
   enableColors: process.env.NODE_ENV === 'development',
   // Add request ID for tracing in production
   includeRequestId: process.env.NODE_ENV === 'production',
-  // Emit one JSON object per line in production
+  // Emit one JSON record per line in production
   enableStructuredOutput: process.env.NODE_ENV === 'production'
 })
 ```

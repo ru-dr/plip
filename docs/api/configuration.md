@@ -545,7 +545,7 @@ const ssrDefaults = {
   enableTimestamp: true,              // Important for server logs
   includeRequestId: true,             // For request correlation
   includeContext: true,               // For debugging context
-  enableStructuredOutput: isProduction, // JSON lines in production
+  enableStructuredOutput: isProduction, // JSON records in production
   enabledLevels: isProduction ? [] : allLevels // Opt in explicitly in production
 };
 ```

@@ -537,8 +537,9 @@ const gatewayLogger = LoggerFactory.createServiceLogger({
 
 // Request routing with detailed logging
 async function routeRequest(req: Request, res: Response) {
+  const requestId = req.headers['x-request-id'] || crypto.randomUUID();
   const requestLogger = gatewayLogger.withContext({
-    requestId: req.headers['x-request-id'] || crypto.randomUUID(),
+    requestId,
     method: req.method,
     path: req.path,
     userAgent: req.headers['user-agent'],
@@ -578,14 +579,13 @@ async function routeRequest(req: Request, res: Response) {
     
   } catch (error) {
     serviceLogger.error("Request forwarding failed", {
-      error: error.message,
       errorCode: error.code,
       retryAttempt: error.retryAttempt || 0
-    });
+    }, error);
     
     res.status(502).json({
       error: 'Service temporarily unavailable',
-      requestId: requestLogger.context.requestId
+      requestId
     });
   }
 }

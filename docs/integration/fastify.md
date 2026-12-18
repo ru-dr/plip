@@ -374,7 +374,7 @@ const logger = process.env.NODE_ENV === 'production'
   ? plip.configure({
       enabledLevels: ['info', 'warn', 'error', 'success'],
       enableColors: false,
-      enableStructuredOutput: true // JSON line per log
+      enableStructuredOutput: true // One JSON record per line
     })
   : plip.configure({
       enabledLevels: ['debug', 'info', 'warn', 'error', 'success', 'trace', 'verbose'],

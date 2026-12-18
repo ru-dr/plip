@@ -4,7 +4,7 @@ This page outlines the current features, planned enhancements, and version histo
 
 ## Current Version
 
-**Plip v2.0.0** (Released August 2026)
+**Plip v3.0.0** (Released December 2026)
 
 ## Feature Overview
 
@@ -21,6 +21,7 @@ This page outlines the current features, planned enhancements, and version histo
 - Performance timers via `startTimer()`
 - Severity threshold via `minLevel`, transport error reporting via `onError`
 - `flush()` to drain all transports
+- Structured output: one flat JSON record per entry, shared by the console, file, remote and browser sinks
 - Zero-configuration setup
 
 ### Technical Capabilities
@@ -55,7 +56,26 @@ This page outlines the current features, planned enhancements, and version histo
 
 ## Version History
 
-### v2.0.0 (Current) - August 2026
+### v3.0.0 (Current) - December 2026
+
+Breaking: JSON output is one flat record (`timestamp? level message requestId? <fields...> err?`)
+with no `context` key, `LogEntry.context` replaced by `fields` and `err`, text log files
+write one line per entry, `error` and `warn` go to stderr, `Logger` level methods are typed
+`Promise<void>`, `FileTransportConfig.datePattern` removed. See
+[Migrating from 2.x to 3.0](/guide/migration-v3).
+
+- `toJsonRecord()` and `formatJsonLine()` exported, with the `SerializedLogEntry`,
+  `JsonRecordOptions` and `SerializedError` types
+- `FileTransportConfig.maxQueueSize` bounds the write queue
+- Structured console output has a timestamp only with `enableTimestamp`
+
+### v2.1.0 - December 2026
+
+- Logging 3–4× faster with byte-identical output
+- `ConsoleTransportConfig.useStdout` and a generic `BaseTransport<C>`
+- `RemoteTransport` keeps one request in flight
+
+### v2.0.0 - August 2026
 
 Breaking: emoji support removed, `ConsoleTransportConfig.useSyntaxHighlighting`,
 `colors.reset` and `colors.strikethrough` removed, duplicate `src/lib/` deleted.

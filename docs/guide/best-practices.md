@@ -251,7 +251,7 @@ const logger = plip.configure({
 
   enableColors: !isProd,
 
-  // Structured JSON lines for log aggregation, human-readable in development
+  // JSON records for log aggregation, human-readable text in development
   enableStructuredOutput: isProd
 });
 ```

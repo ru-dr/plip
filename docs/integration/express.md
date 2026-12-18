@@ -274,7 +274,7 @@ if (process.env.NODE_ENV === 'production') {
   const prodLogger = plip.configure({
     enabledLevels: ['info', 'warn', 'error', 'success'],
     enableColors: false,
-    enableStructuredOutput: true, // JSON line per log, for log aggregation
+    enableStructuredOutput: true, // One JSON record per line, for log aggregation
     enableTimestamp: true
   });
   

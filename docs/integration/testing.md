@@ -375,10 +375,10 @@ export function createTestLogger(options?: {
   })
 
   if (!enableConsole && !captureOutput) {
-    // Suppress output in tests
-    logger.info = () => {}
-    logger.warn = () => {}
-    logger.debug = () => {}
+    // Suppress output in tests (level methods return Promise<void>)
+    logger.info = async () => {}
+    logger.warn = async () => {}
+    logger.debug = async () => {}
     // Keep error logging for debugging test failures
   }
 
@@ -670,7 +670,7 @@ export function createCILogger(): Logger {
       : ['debug', 'info', 'success', 'warn', 'error'],
     enableTimestamp: true,
     enableColors: !isCI, // Disable colors in CI
-    enableStructuredOutput: isCI // One JSON object per line in CI for easier parsing
+    enableStructuredOutput: isCI // One JSON record per line in CI for easier parsing
   })
 }
 ```

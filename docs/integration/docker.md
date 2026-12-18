@@ -118,9 +118,11 @@ function levelsFrom(minLevel = 'info'): LogLevel[] {
 export function createDockerLogger(): Logger {
   return createPlip({
     enabledLevels: levelsFrom(process.env.LOG_LEVEL),
+    // Off by default: Docker timestamps each line. JSON records get a
+    // "timestamp" key only when this is on.
     enableTimestamp: process.env.LOG_TIMESTAMP === 'true',
     enableColors: false, // Disable colors in containers
-    // One JSON object per line, for container log collectors
+    // One JSON record per line, for container log collectors
     enableStructuredOutput: (process.env.LOG_FORMAT || 'json') === 'json'
   })
 }
