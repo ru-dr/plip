@@ -7,25 +7,39 @@ import { highlightStringifiedJson } from '../utils/colors.js';
 import { isDevelopment } from '../utils/env.js';
 import { toIsoString } from '../utils/time.js';
 
+type LevelMethod = (...args: any[]) => Promise<void>;
+
 const RESOLVED: Promise<void> = Promise.resolve();
 
 function randomId(): string {
-  const cryptoObj = (globalThis as any).crypto;
+  const cryptoObj = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   if (typeof cryptoObj?.randomUUID === 'function') {
     return cryptoObj.randomUUID();
   }
   return Math.random().toString(36).substring(2, 15);
 }
 
-export class PlipLogger implements Logger {
+function stringifyArg(arg: unknown): string {
+  if (typeof arg === 'string') return arg;
+  if (arg instanceof Error) return arg.stack || `${arg.name}: ${arg.message}`;
+  // JSON.stringify returns undefined for undefined, functions and symbols.
+  return JSON.stringify(arg, null, 2) ?? '';
+}
 
-  private config: ResolvedPlipConfig;
-  private theme: PlipTheme;
-  private context: Record<string, any>;
-  /** Context is fixed per instance (derivations create new loggers). */
-  private hasContext: boolean;
-  private transportManager: TransportManager;
-  private requestId?: string;
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && value.constructor === Object;
+}
+
+export class PlipLogger implements Logger {
+  private readonly config: ResolvedPlipConfig;
+  private readonly theme: PlipTheme;
+  private readonly context: Record<string, any>;
+  private readonly hasContext: boolean;
+  private readonly transportManager: TransportManager;
+  private requestId: string | undefined;
+  // Config and context are fixed per instance, so these are computed on first use and kept.
+  private enabled: Partial<Record<LogLevel, boolean>> | undefined;
+  private contextJson: string | undefined;
 
   constructor(
     config: ResolvedPlipConfig,
@@ -38,28 +52,33 @@ export class PlipLogger implements Logger {
     this.context = context;
     this.hasContext = Object.keys(context).length > 0;
 
-    // Derived loggers share the parent's manager so transport lifecycle stays
-    // consistent across a logger family.
+    // Derived loggers share the parent's manager so a logger family has one transport set.
     if (transports instanceof TransportManager) {
       this.transportManager = transports;
     } else {
       this.transportManager = new TransportManager();
-      transports.forEach(transport => this.transportManager.addTransport(transport));
+      for (const transport of transports) this.transportManager.addTransport(transport);
     }
   }
 
-  configure(newConfig: Partial<PlipConfig>): Logger {
-    const updatedConfig = { ...this.config, ...newConfig };
-    return new PlipLogger(updatedConfig, this.theme, this.context, this.transportManager);
+  // Instance arrows so `const { info } = logger` works. Filtered calls build nothing.
+  info: LevelMethod = this.levelMethod('info');
+  warn: LevelMethod = this.levelMethod('warn');
+  error: LevelMethod = this.levelMethod('error');
+  success: LevelMethod = this.levelMethod('success');
+  debug: LevelMethod = this.levelMethod('debug');
+  trace: LevelMethod = this.levelMethod('trace');
+  verbose: LevelMethod = this.levelMethod('verbose');
+
+  private levelMethod(level: LogLevel): LevelMethod {
+    return (...args) => this.shouldLog(level) ? this.log(level, args) : RESOLVED;
   }
 
-  /**
-   * Level gating is resolved once per instance: config is fixed for a logger
-   * (derivations create new ones), and NODE_ENV is documented as read at
-   * creation, so the per-call check is a single property lookup.
-   */
-  private enabled: Partial<Record<LogLevel, boolean>> | undefined;
+  private shouldLog(level: LogLevel): boolean {
+    return (this.enabled ??= this.resolveEnabled())[level] === true;
+  }
 
+  /** NODE_ENV is read here, on the first call, not on every call. */
   private resolveEnabled(): Partial<Record<LogLevel, boolean>> {
     const enabled: Partial<Record<LogLevel, boolean>> = {};
     const { silent, devOnly, minLevel, enabledLevels } = this.config;
@@ -70,57 +89,7 @@ export class PlipLogger implements Logger {
     return enabled;
   }
 
-  private shouldLog(level: LogLevel): boolean {
-    return (this.enabled ??= this.resolveEnabled())[level] === true;
-  }
-
-  /**
-   * A `requestId` in the context wins, so callers can correlate a real request
-   * via `child({ requestId })`. Otherwise the id identifies this logger
-   * instance and is generated once.
-   */
-  private resolveRequestId(): string {
-    const fromContext = this.context['requestId'];
-    if (typeof fromContext === 'string') return fromContext;
-
-    this.requestId ??= randomId();
-    return this.requestId;
-  }
-
-  private formatMessage(level: LogLevel, message: string, timestamp: Date): string {
-    const prefix = this.config.enableTimestamp ? `${toIsoString(timestamp)} ` : '';
-    const levelText = `[${level.toUpperCase()}]`;
-
-    if (!this.config.enableColors) {
-      return `${prefix}${levelText} ${message}`;
-    }
-
-    const levelColor = this.theme.colors[level];
-    const messageColor = this.theme.dimColors[level];
-
-    const coloredLevel = levelColor ? levelColor(levelText) : levelText;
-    const coloredMessage = messageColor ? messageColor(message) : message;
-
-    return `${prefix}${coloredLevel} ${coloredMessage}`;
-  }
-
-  private processArgument(arg: any): string {
-    if (typeof arg === "string") {
-      return arg;
-    }
-
-    if (arg instanceof Error) {
-      return arg.stack || `${arg.name}: ${arg.message}`;
-    }
-
-    return JSON.stringify(arg, null, 2);
-  }
-
-  /**
-   * Runs synchronously so a call costs no promise or await continuation unless
-   * a transport is actually asynchronous. A synchronous failure while building
-   * the entry is surfaced as a rejected promise, as it was when this was async.
-   */
+  /** Synchronous so a call allocates no promise unless a transport is async. */
   private log(level: LogLevel, args: any[]): Promise<void> {
     try {
       return this.transportManager.dispatch(this.buildEntry(level, args), this.config.onError);
@@ -129,19 +98,54 @@ export class PlipLogger implements Logger {
     }
   }
 
+  private buildEntry(level: LogLevel, args: any[]): FormattedLogEntry {
+    const { includeContext, includeRequestId, enableStructuredOutput, enableSyntaxHighlighting, enableColors } = this.config;
+    const finalArgs = this.hasContext && includeContext ? this.mergeContext(args) : args;
+
+    // `message` stays free of ANSI codes for file and remote sinks; only `formattedMessage` is colored.
+    let message: string;
+    let highlighted: string;
+    if (!enableStructuredOutput && enableSyntaxHighlighting && enableColors) {
+      [message, highlighted] = this.joinArgsHighlighted(finalArgs);
+    } else {
+      message = highlighted = this.joinArgs(finalArgs);
+    }
+
+    const timestamp = new Date();
+    const entry: FormattedLogEntry = {
+      level,
+      message,
+      formattedMessage: '',
+      timestamp,
+      context: includeContext ? this.context : undefined,
+      requestId: includeRequestId ? this.resolveRequestId() : undefined,
+      args: finalArgs,
+    };
+    entry.formattedMessage = enableStructuredOutput
+      ? this.formatJsonLine(entry)
+      : this.formatMessage(level, highlighted, timestamp);
+    return entry;
+  }
+
+  /** Folds context into a trailing plain object so callers get one merged payload. */
+  private mergeContext(args: any[]): any[] {
+    const last = args.length - 1;
+    if (!isPlainObject(args[last])) return [...args, this.context];
+    const merged = args.slice();
+    merged[last] = { ...this.context, ...args[last] };
+    return merged;
+  }
+
   private joinArgs(args: any[]): string {
     let out = '';
     for (let i = 0; i < args.length; i++) {
       if (i > 0) out += ' ';
-      out += this.processArgument(args[i]) ?? '';
+      out += stringifyArg(args[i]);
     }
     return out;
   }
 
-  /**
-   * Builds the plain and the highlighted text together, so each object is
-   * serialized once and the highlighter runs on that same JSON.
-   */
+  /** Each object is serialized once; the highlighter runs on that same JSON. */
   private joinArgsHighlighted(args: any[]): [plain: string, highlighted: string] {
     let plain = '';
     let highlighted = '';
@@ -150,22 +154,26 @@ export class PlipLogger implements Logger {
         plain += ' ';
         highlighted += ' ';
       }
-      const text = this.processArgument(args[i]) ?? '';
+      const arg = args[i];
+      const text = stringifyArg(arg);
       plain += text;
-      highlighted += typeof args[i] === 'string' || args[i] instanceof Error || typeof text !== 'string'
-        ? text
-        : highlightStringifiedJson(text);
+      highlighted += typeof arg === 'string' || arg instanceof Error ? text : highlightStringifiedJson(text);
     }
     return [plain, highlighted];
   }
 
-  /** `,"context":{...}` serialized once: context is fixed per instance. */
-  private contextJson: string | undefined;
+  private formatMessage(level: LogLevel, message: string, timestamp: Date): string {
+    const prefix = this.config.enableTimestamp ? `${toIsoString(timestamp)} ` : '';
+    const levelText = `[${level.toUpperCase()}]`;
+    if (!this.config.enableColors) {
+      return `${prefix}${levelText} ${message}`;
+    }
+    const levelColor = this.theme.colors[level];
+    const messageColor = this.theme.dimColors[level];
+    return `${prefix}${levelColor ? levelColor(levelText) : levelText} ${messageColor ? messageColor(message) : message}`;
+  }
 
-  /**
-   * Byte-identical to `JsonFormatter.format` with default options, built by
-   * concatenation so the fixed context is not re-serialized on every call.
-   */
+  /** Byte-identical to `JsonFormatter.format` with default options, without re-serializing context. */
   private formatJsonLine(entry: FormattedLogEntry): string {
     this.contextJson ??= entry.context ? ',"context":' + JSON.stringify(entry.context) : '';
     let line = '{"timestamp":"' + toIsoString(entry.timestamp) + '","level":"' + entry.level +
@@ -174,53 +182,11 @@ export class PlipLogger implements Logger {
     return line + '}';
   }
 
-  private buildEntry(level: LogLevel, args: any[]): FormattedLogEntry {
-    // Context is folded into the trailing plain object when there is one, so
-    // callers get a single merged payload rather than two objects.
-    let processedArgs = args;
-    if (this.hasContext && this.config.includeContext) {
-      const lastArgIndex = args.length - 1;
-      const lastArg = args[lastArgIndex];
-
-      if (lastArg && typeof lastArg === 'object' && lastArg.constructor === Object) {
-        processedArgs = args.slice();
-        processedArgs[lastArgIndex] = { ...this.context, ...lastArg };
-      } else {
-        processedArgs = [...args, this.context];
-      }
-    }
-
-    // `message` stays free of ANSI codes so file and remote sinks get clean
-    // text; only `formattedMessage` carries colors.
-    const highlight = !this.config.enableStructuredOutput
-      && this.config.enableSyntaxHighlighting && this.config.enableColors;
-    let message: string;
-    let highlighted: string;
-    if (highlight) {
-      [message, highlighted] = this.joinArgsHighlighted(processedArgs);
-    } else {
-      message = highlighted = this.joinArgs(processedArgs);
-    }
-    const timestamp = new Date();
-    const entry: FormattedLogEntry = {
-      level,
-      message,
-      formattedMessage: '',
-      timestamp,
-      context: this.config.includeContext ? this.context : undefined,
-      requestId: this.config.includeRequestId ? this.resolveRequestId() : undefined,
-      args: processedArgs,
-    };
-
-    // Structured output replaces the human-readable rendering so log
-    // aggregators receive one JSON object per line.
-    if (this.config.enableStructuredOutput) {
-      entry.formattedMessage = this.formatJsonLine(entry);
-    } else {
-      entry.formattedMessage = this.formatMessage(level, highlighted, timestamp);
-    }
-
-    return entry;
+  /** A string `requestId` in the context wins; otherwise one id per logger instance. */
+  private resolveRequestId(): string {
+    const fromContext = this.context['requestId'];
+    if (typeof fromContext === 'string') return fromContext;
+    return this.requestId ??= randomId();
   }
 
   /** Resolves once every transport has drained its pending writes. */
@@ -228,14 +194,9 @@ export class PlipLogger implements Logger {
     return this.transportManager.flush();
   }
 
-  // Filtered calls return a shared resolved promise without building anything.
-  info = (...args: any[]): Promise<void> => this.shouldLog("info") ? this.log("info", args) : RESOLVED;
-  warn = (...args: any[]): Promise<void> => this.shouldLog("warn") ? this.log("warn", args) : RESOLVED;
-  error = (...args: any[]): Promise<void> => this.shouldLog("error") ? this.log("error", args) : RESOLVED;
-  success = (...args: any[]): Promise<void> => this.shouldLog("success") ? this.log("success", args) : RESOLVED;
-  debug = (...args: any[]): Promise<void> => this.shouldLog("debug") ? this.log("debug", args) : RESOLVED;
-  trace = (...args: any[]): Promise<void> => this.shouldLog("trace") ? this.log("trace", args) : RESOLVED;
-  verbose = (...args: any[]): Promise<void> => this.shouldLog("verbose") ? this.log("verbose", args) : RESOLVED;
+  configure(newConfig: Partial<PlipConfig>): Logger {
+    return new PlipLogger({ ...this.config, ...newConfig }, this.theme, this.context, this.transportManager);
+  }
 
   silent(): Logger {
     return this.configure({ silent: true });
@@ -249,21 +210,20 @@ export class PlipLogger implements Logger {
     return this.configure({ enableSyntaxHighlighting: enabled });
   }
 
-  withContext(context: Record<string, any>): Logger {
-    return new PlipLogger(
-      this.config,
-      this.theme,
-      { ...this.context, ...context },
-      this.transportManager
-    );
-  }
-
   levels(...levels: LogLevel[]): Logger {
     return this.configure({ enabledLevels: levels });
   }
 
   minLevel(level: LogLevel): Logger {
     return this.configure({ minLevel: level });
+  }
+
+  withContext(context: Record<string, any>): Logger {
+    return new PlipLogger(this.config, this.theme, { ...this.context, ...context }, this.transportManager);
+  }
+
+  child(context: Record<string, any>): Logger {
+    return this.withContext(context);
   }
 
   addTransport(transport: Transport): Logger {
@@ -288,23 +248,13 @@ export class PlipLogger implements Logger {
   startTimer(label?: string): LogTimer {
     const timerLabel = label || `Timer-${Date.now()}`;
     const startTime = performance.now();
-
     return {
       label: timerLabel,
       startTime,
       end: (message?: string) => {
-        const endTime = performance.now();
-        const duration = endTime - startTime;
-        const logMessage = message
-          ? `${message} (${duration.toFixed(2)}ms)`
-          : `Timer "${timerLabel}" completed in ${duration.toFixed(2)}ms`;
-
-        this.info(logMessage);
+        const duration = (performance.now() - startTime).toFixed(2);
+        this.info(message ? `${message} (${duration}ms)` : `Timer "${timerLabel}" completed in ${duration}ms`);
       }
     };
-  }
-
-  child(context: Record<string, any>): Logger {
-    return this.withContext(context);
   }
 }
