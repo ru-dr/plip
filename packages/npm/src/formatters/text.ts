@@ -9,8 +9,9 @@ export interface TextFormatterOptions {
   levelPadding?: number;
 }
 
+/** Formats entries as `<timestamp> [LEVEL] [requestId] message`, without colors. */
 export class TextFormatter {
-  private options: Required<TextFormatterOptions>;
+  private readonly options: Readonly<Required<TextFormatterOptions>>;
 
   constructor(options: TextFormatterOptions = {}) {
     this.options = {
@@ -23,22 +24,13 @@ export class TextFormatter {
   }
 
   format(entry: FormattedLogEntry): string {
+    const { options } = this;
     const parts: string[] = [];
 
-    if (this.options.includeTimestamp) {
-      parts.push(this.formatTimestamp(entry.timestamp));
-    }
-
-    if (this.options.includeLevel) {
-      parts.push(this.formatLevel(entry.level));
-    }
-
-    if (this.options.includeRequestId && entry.requestId) {
-      parts.push(`[${entry.requestId}]`);
-    }
-
-    // Use the raw message: formattedMessage carries ANSI color codes, which
-    // must not end up in log files or other plain-text sinks.
+    if (options.includeTimestamp) parts.push(this.formatTimestamp(entry.timestamp));
+    if (options.includeLevel) parts.push(`[${entry.level.toUpperCase().padEnd(options.levelPadding)}]`);
+    if (options.includeRequestId && entry.requestId) parts.push(`[${entry.requestId}]`);
+    // formattedMessage carries ANSI codes, which must not reach plain-text sinks.
     parts.push(entry.message);
 
     return parts.join(' ');
@@ -46,8 +38,6 @@ export class TextFormatter {
 
   private formatTimestamp(timestamp: Date): string {
     switch (this.options.timestampFormat) {
-      case 'iso':
-        return toIsoString(timestamp);
       case 'local':
         return timestamp.toLocaleString();
       case 'time':
@@ -55,9 +45,5 @@ export class TextFormatter {
       default:
         return toIsoString(timestamp);
     }
-  }
-
-  private formatLevel(level: string): string {
-    return `[${level.toUpperCase().padEnd(this.options.levelPadding)}]`;
   }
 }

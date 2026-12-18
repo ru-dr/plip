@@ -10,8 +10,9 @@ export interface JsonFormatterOptions {
   pretty?: boolean;
 }
 
+/** Formats entries as one JSON object each. Every field is included by default. */
 export class JsonFormatter {
-  private options: Required<JsonFormatterOptions>;
+  private readonly options: Readonly<Required<JsonFormatterOptions>>;
 
   constructor(options: JsonFormatterOptions = {}) {
     this.options = {
@@ -25,28 +26,15 @@ export class JsonFormatter {
   }
 
   format(entry: FormattedLogEntry): string {
-    const output: Record<string, any> = {};
+    const { options } = this;
+    const output: Record<string, unknown> = {};
 
-    if (this.options.includeTimestamp) {
-      output.timestamp = toIsoString(entry.timestamp);
-    }
+    if (options.includeTimestamp) output.timestamp = toIsoString(entry.timestamp);
+    if (options.includeLevel) output.level = entry.level;
+    if (options.includeMessage) output.message = entry.message;
+    if (options.includeContext && entry.context) output.context = entry.context;
+    if (options.includeRequestId && entry.requestId) output.requestId = entry.requestId;
 
-    if (this.options.includeLevel) {
-      output.level = entry.level;
-    }
-
-    if (this.options.includeMessage) {
-      output.message = entry.message;
-    }
-
-    if (this.options.includeContext && entry.context) {
-      output.context = entry.context;
-    }
-
-    if (this.options.includeRequestId && entry.requestId) {
-      output.requestId = entry.requestId;
-    }
-
-    return JSON.stringify(output, null, this.options.pretty ? 2 : undefined);
+    return JSON.stringify(output, null, options.pretty ? 2 : undefined);
   }
 }
