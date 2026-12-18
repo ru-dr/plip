@@ -32,7 +32,7 @@ timestamp?  level  message  requestId?  <fields...>  err?
 ```
 
 - `message` holds only the text arguments. Objects are no longer pretty-printed into it.
-- Plain objects passed to a log call become top-level **fields**, merged left to right. The logger's context is merged in first, so call fields override context. The `context` key is gone.
+- Plain objects passed to a log call become top-level fields, merged left to right. The logger's context is merged in first, so call fields override context. The `context` key is gone.
 - `Error` arguments go to `err` as `{ name, message, stack }`. Several errors become an array. An error logged with no text uses its own message as `message`.
 - A field whose name is a core key (`timestamp`, `level`, `message`, `requestId`, `err`) is written with a leading underscore, for example `_level`. A `requestId` field equal to the entry's request id is written once, as the core key; with `includeRequestId` off, a `requestId` in the context is a field like any other and is written as `_requestId`.
 - Structured console output (`enableStructuredOutput`) has a `timestamp` only when `enableTimestamp` is on. The SSR preset turns it on. `JsonFormatter` keeps its own `includeTimestamp` option (default `true`), so JSON files still have timestamps.
