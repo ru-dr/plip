@@ -5,14 +5,20 @@ import type { Transport } from '../src/types/transport.js';
 describe('Level severity', () => {
   let consoleLogs: string[] = [];
   const originalLog = console.log;
+  const originalWarn = console.warn;
+  const originalError = console.error;
 
   beforeEach(() => {
     consoleLogs = [];
     console.log = (...args: any[]) => consoleLogs.push(args.join(' '));
+    // warn and error fall back to console.warn / console.error.
+    console.warn = console.error = console.log;
   });
 
   afterEach(() => {
     console.log = originalLog;
+    console.warn = originalWarn;
+    console.error = originalError;
   });
 
   test('ranks levels from trace up to error', () => {
@@ -159,14 +165,20 @@ describe('Transport error handling', () => {
 describe('Request ids', () => {
   let consoleLogs: string[] = [];
   const originalLog = console.log;
+  const originalWarn = console.warn;
+  const originalError = console.error;
 
   beforeEach(() => {
     consoleLogs = [];
     console.log = (...args: any[]) => consoleLogs.push(args.join(' '));
+    // warn and error fall back to console.warn / console.error.
+    console.warn = console.error = console.log;
   });
 
   afterEach(() => {
     console.log = originalLog;
+    console.warn = originalWarn;
+    console.error = originalError;
   });
 
   test('a context requestId is used verbatim', async () => {

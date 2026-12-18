@@ -50,8 +50,9 @@ export interface ConsoleTransportConfig extends TransportConfig {
   /** Set to false to strip ANSI colors before printing. Defaults to true. */
   useColors?: boolean;
   /**
-   * Write to process.stdout on Node and Bun instead of console.log (faster). Set to
-   * false if something patches console. Other runtimes always use console.log. Defaults to true.
+   * Write to process.stdout and process.stderr on Node and Bun instead of the console
+   * methods (faster). Set to false if something patches console. Other runtimes always
+   * use the console. Defaults to true.
    */
   useStdout?: boolean;
 }

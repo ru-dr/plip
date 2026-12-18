@@ -6,16 +6,22 @@ import { colors, hasColors } from "../src/utils/colors.js";
 // Mock console.log to capture output
 let consoleLogs: string[] = [];
 const originalLog = console.log;
+const originalWarn = console.warn;
+const originalError = console.error;
 
 beforeEach(() => {
   consoleLogs = [];
   console.log = (...args: any[]) => {
     consoleLogs.push(args.join(" "));
   };
+  // warn and error fall back to console.warn / console.error.
+  console.warn = console.error = console.log;
 });
 
 afterEach(() => {
   console.log = originalLog;
+  console.warn = originalWarn;
+  console.error = originalError;
 });
 
 describe("plip logger", () => {
@@ -39,6 +45,21 @@ describe("plip logger", () => {
     expect(consoleLogs[4]).toContain("[DEBUG]");
     expect(consoleLogs[5]).toContain("[TRACE]");
     expect(consoleLogs[6]).toContain("[VERBOSE]");
+  });
+
+  test("error and warn use console.error and console.warn, other levels console.log", () => {
+    const calls: string[] = [];
+    console.log = (line: string) => calls.push(`log ${line}`);
+    console.warn = (line: string) => calls.push(`warn ${line}`);
+    console.error = (line: string) => calls.push(`error ${line}`);
+    const logger = createPlip({ devOnly: false, enableColors: false });
+
+    logger.info("i");
+    logger.warn("w");
+    logger.error("e");
+    logger.debug("d");
+
+    expect(calls).toEqual(["log [INFO] i", "warn [WARN] w", "error [ERROR] e", "log [DEBUG] d"]);
   });
 
   test("silent mode suppresses all logs", () => {

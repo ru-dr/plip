@@ -135,41 +135,80 @@ describe('Transport System', () => {
     });
   });
 
-  describe('ConsoleTransport stdout path', () => {
-    const originalWrite = process.stdout.write;
+  describe('ConsoleTransport stream path', () => {
+    const originalStdoutWrite = process.stdout.write;
+    const originalStderrWrite = process.stderr.write;
     let writes: string[];
+
+    const capture = (stream: string) => ((chunk: string | Uint8Array) => {
+      writes.push(`${stream}:${String(chunk)}`);
+      return true;
+    }) as typeof process.stdout.write;
 
     beforeEach(() => {
       writes = [];
-      process.stdout.write = ((chunk: string | Uint8Array) => {
-        writes.push(String(chunk));
-        return true;
-      }) as typeof process.stdout.write;
+      process.stdout.write = capture('stdout');
+      process.stderr.write = capture('stderr');
     });
 
     afterEach(() => {
-      process.stdout.write = originalWrite;
+      process.stdout.write = originalStdoutWrite;
+      process.stderr.write = originalStderrWrite;
     });
 
     test('writes one newline-terminated line to stdout when console.log is untouched', () => {
       const transport = new ConsoleTransport({ name: 'console' });
       transport.log(mockEntry);
 
-      expect(writes).toEqual(['[INFO] test message\n']);
+      expect(writes).toEqual(['stdout:[INFO] test message\n']);
     });
 
-    test('strips colors on the stdout path when useColors is false', () => {
+    test('sends error and warn to stderr and every other level to stdout', () => {
+      const transport = new ConsoleTransport({ name: 'console' });
+      const levels: LogLevel[] = ['info', 'warn', 'error', 'success', 'debug', 'trace', 'verbose'];
+      for (const level of levels) {
+        transport.log({ ...mockEntry, level, formattedMessage: level });
+      }
+
+      expect(writes).toEqual([
+        'stdout:info\n',
+        'stderr:warn\n',
+        'stderr:error\n',
+        'stdout:success\n',
+        'stdout:debug\n',
+        'stdout:trace\n',
+        'stdout:verbose\n',
+      ]);
+    });
+
+    test('strips colors on the stream path when useColors is false', () => {
       const transport = new ConsoleTransport({ name: 'console', useColors: false });
       transport.log({ ...mockEntry, formattedMessage: '\x1b[31mred\x1b[0m' });
+      transport.log({ ...mockEntry, level: 'error', formattedMessage: '\x1b[31mbad\x1b[0m' });
 
-      expect(writes).toEqual(['red\n']);
+      expect(writes).toEqual(['stdout:red\n', 'stderr:bad\n']);
     });
 
-    test('uses console.log when useStdout is false', () => {
+    test('uses console methods for every level when useStdout is false', () => {
       const transport = new ConsoleTransport({ name: 'console', useStdout: false });
-      // A patched console.log reroutes on its own, so check the writer directly.
+      const calls: string[] = [];
+      const original = { log: console.log, warn: console.warn, error: console.error };
+      // Untouched console methods would take the stream path if a writer existed.
       expect((transport as any).stdout).toBeNull();
-      expect((new ConsoleTransport({ name: 'console' }) as any).stdout).not.toBeNull();
+      expect((transport as any).stderr).toBeNull();
+      console.log = (line: string) => calls.push(`log:${line}`);
+      console.warn = (line: string) => calls.push(`warn:${line}`);
+      console.error = (line: string) => calls.push(`error:${line}`);
+      try {
+        transport.log({ ...mockEntry, level: 'info', formattedMessage: 'i' });
+        transport.log({ ...mockEntry, level: 'warn', formattedMessage: 'w' });
+        transport.log({ ...mockEntry, level: 'error', formattedMessage: 'e' });
+      } finally {
+        Object.assign(console, original);
+      }
+
+      expect(calls).toEqual(['log:i', 'warn:w', 'error:e']);
+      expect(writes).toEqual([]);
     });
 
     test('routes through console.log once it has been patched', () => {
@@ -185,7 +224,28 @@ describe('Transport System', () => {
       transport.log(mockEntry);
 
       expect(logs).toEqual(['[INFO] test message']);
-      expect(writes).toEqual(['[INFO] test message\n']);
+      expect(writes).toEqual(['stdout:[INFO] test message\n']);
+    });
+
+    test('checks each console method separately for patches', () => {
+      const transport = new ConsoleTransport({ name: 'console' });
+      const originalError = console.error;
+      const originalWarn = console.warn;
+      const calls: string[] = [];
+      console.error = (line: string) => calls.push(`error:${line}`);
+      try {
+        transport.log({ ...mockEntry, level: 'error', formattedMessage: 'e' });
+        transport.log({ ...mockEntry, level: 'warn', formattedMessage: 'w' });
+        transport.log({ ...mockEntry, level: 'info', formattedMessage: 'i' });
+        console.warn = (line: string) => calls.push(`warn:${line}`);
+        transport.log({ ...mockEntry, level: 'warn', formattedMessage: 'w2' });
+      } finally {
+        console.error = originalError;
+        console.warn = originalWarn;
+      }
+
+      expect(calls).toEqual(['error:e', 'warn:w2']);
+      expect(writes).toEqual(['stderr:w\n', 'stdout:i\n']);
     });
   });
 

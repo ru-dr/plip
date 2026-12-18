@@ -14,16 +14,22 @@ import { join } from 'path';
 describe('Regressions', () => {
   let consoleLogs: string[] = [];
   const originalLog = console.log;
+  const originalWarn = console.warn;
+  const originalError = console.error;
 
   beforeEach(() => {
     consoleLogs = [];
     console.log = (...args: any[]) => {
       consoleLogs.push(args.join(' '));
     };
+    // warn and error fall back to console.warn / console.error.
+    console.warn = console.error = console.log;
   });
 
   afterEach(() => {
     console.log = originalLog;
+    console.warn = originalWarn;
+    console.error = originalError;
   });
 
   test('undefined, function and symbol arguments render as empty, not "undefined"', () => {
@@ -164,16 +170,22 @@ describe('Regressions', () => {
 describe('Configuration flags', () => {
   let consoleLogs: string[] = [];
   const originalLog = console.log;
+  const originalWarn = console.warn;
+  const originalError = console.error;
 
   beforeEach(() => {
     consoleLogs = [];
     console.log = (...args: any[]) => {
       consoleLogs.push(args.join(' '));
     };
+    // warn and error fall back to console.warn / console.error.
+    console.warn = console.error = console.log;
   });
 
   afterEach(() => {
     console.log = originalLog;
+    console.warn = originalWarn;
+    console.error = originalError;
   });
 
   test('enableTimestamp prefixes an ISO timestamp', () => {

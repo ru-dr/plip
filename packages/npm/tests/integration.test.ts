@@ -6,19 +6,20 @@ import { ConsoleTransport, BrowserTransport } from '../src/transports/index.js';
 import { createReactLogger, NextJSAdapter } from '../src/adapters/index.js';
 
 describe('Integration Tests', () => {
-  let originalConsoleLog: typeof console.log;
+  const originalConsole = { log: console.log, warn: console.warn, error: console.error };
   let logs: string[];
 
   beforeEach(() => {
     logs = [];
-    originalConsoleLog = console.log;
     console.log = (...args: any[]) => {
       logs.push(args.join(' '));
     };
+    // warn and error fall back to console.warn / console.error.
+    console.warn = console.error = console.log;
   });
 
   afterEach(() => {
-    console.log = originalConsoleLog;
+    Object.assign(console, originalConsole);
   });
 
   describe('Logger Factory Integration', () => {
