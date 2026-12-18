@@ -10,11 +10,15 @@ plip.info("Hello world!"); // [INFO] Hello world!
 
 // Pre-configured SSR logger (clean server logs)
 ssrLogger.info("Server started", { port: 3000 }); 
-// Output: 2024-01-15T10:30:00.000Z [INFO] Server started {"port":3000}
+// 2026-12-18T05:54:49.778Z [INFO] Server started {
+//   "port": 3000
+// }
 
 // Pre-configured CSR logger (rich browser experience)
 csrLogger.success("User logged in", { userId: 123 }); 
-// Output: [SUCCESS] User logged in {"userId":123}
+// [SUCCESS] User logged in {
+//   "userId": 123
+// }
 
 // Custom loggers with overrides
 const customServerLogger = createSSRLogger({
@@ -58,7 +62,10 @@ import { serverLogger } from '../../lib/loggers';
 
 export default function handler(req, res) {
   serverLogger.info("API request", { method: req.method, url: req.url });
-  // Clean server output: 2024-01-15T10:30:00.000Z [INFO] API request {"method":"GET","url":"/api/users"}
+  // 2026-12-18T05:54:49.781Z [INFO] API request {
+  //   "method": "GET",
+  //   "url": "/api/users"
+  // }
   
   try {
     const users = await getUsers();
@@ -90,10 +97,13 @@ export function UserForm() {
     try {
       const result = await submitForm(data);
       clientLogger.success("Form submitted successfully", result);
-      // Output: [SUCCESS] Form submitted successfully {"id":"user-123"}
+      // [SUCCESS] Form submitted successfully {
+      //   "id": "user-123"
+      // }
     } catch (error) {
       clientLogger.error("Form submission failed", error);
-      // Output: [ERROR] Form submission failed Error: Validation failed
+      // [ERROR] Form submission failed Error: Validation failed
+      //     at …
     } finally {
       timer.end();
       // Output: [INFO] Timer "form-submission" completed in 245.00ms

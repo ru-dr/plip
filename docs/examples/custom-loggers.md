@@ -53,7 +53,10 @@ const dbLogger = createPlip({
 }).withContext({ service: 'database', version: '1.0' });
 
 dbLogger.info("Connection established");
-// Output: [INFO] Connection established {"service":"database","version":"1.0"}
+// [INFO] Connection established {
+//   "service": "database",
+//   "version": "1.0"
+// }
 ```
 
 ```typescript [Production Ready]
@@ -709,10 +712,17 @@ const emailLogger = plip.withContext({ scope: "email", provider: "sendgrid" });
 
 // All logs from authLogger will include { scope: "auth" }
 authLogger.info("User login attempt", { userId: 123 });
-// Output: [INFO] User login attempt {"scope":"auth","userId":123}
+// [INFO] User login attempt {
+//   "scope": "auth",
+//   "userId": 123
+// }
 
 authLogger.success("Login successful", { userId: 123, method: "oauth" });
-// Output: [SUCCESS] Login successful {"scope":"auth","userId":123,"method":"oauth"}
+// [SUCCESS] Login successful {
+//   "scope": "auth",
+//   "userId": 123,
+//   "method": "oauth"
+// }
 ```
 
 ### Context Chaining & Extension
@@ -1571,8 +1581,9 @@ describe('Logger Configuration', () => {
     const logger = createStandardLogger('test-service', '1.0.0');
     
     // Test that production config is applied
-    // The resolved config is private, so assert on behaviour instead
-    const spy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    // The resolved config is private, so assert on behaviour instead.
+    // error and warn are printed through console.error and console.warn.
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
     logger.info("suppressed in production");
     logger.error("visible in production");

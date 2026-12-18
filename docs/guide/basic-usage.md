@@ -257,6 +257,8 @@ try {
 }
 ```
 
+The console shows the error's stack. In structured output and JSON files the error is written to an `err` key as `{ name, message, stack }`, and an error logged on its own uses its message as the entry's `message`. `error` and `warn` entries are printed to stderr.
+
 ## Context-Aware Logging
 
 Add persistent context to your logs using the `withContext()` method:
@@ -268,15 +270,26 @@ const dbLogger = plip.withContext({ scope: "database", pool: "primary" });
 
 // Context is automatically included in all logs
 authLogger.info("User login attempt", { userId: 123 });
-// Output: [INFO] User login attempt {"scope":"auth","userId":123}
+// [INFO] User login attempt {
+//   "scope": "auth",
+//   "userId": 123
+// }
 
 dbLogger.warn("High connection count", { activeConnections: 45 });
-// Output: [WARN] High connection count {"scope":"database","pool":"primary","activeConnections":45}
+// [WARN] High connection count {
+//   "scope": "database",
+//   "pool": "primary",
+//   "activeConnections": 45
+// }
 
 // Context can be extended by chaining
 const requestLogger = authLogger.withContext({ requestId: "req-789" });
 requestLogger.success("Request completed", { duration: "150ms" });
-// Output: [SUCCESS] Request completed {"scope":"auth","requestId":"req-789","duration":"150ms"}
+// [SUCCESS] Request completed {
+//   "scope": "auth",
+//   "requestId": "req-789",
+//   "duration": "150ms"
+// }
 ```
 
 ### Use Cases for Context Logging

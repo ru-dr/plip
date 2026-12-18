@@ -49,7 +49,10 @@ import { createSSRLogger, ssrLogger } from '@ru-dr/plip';
 
 // Use pre-configured instance
 ssrLogger.info("Server started", { port: 3000, env: "production" });
-// Output: 2024-01-15T10:30:00.000Z [INFO] Server started {"port":3000,"env":"production"}
+// 2026-12-18T05:54:49.780Z [INFO] Server started {
+//   "port": 3000,
+//   "env": "production"
+// }
 ssrLogger.error("Database connection failed", { host: "localhost", error: "ECONNREFUSED" });
 
 // Create custom SSR logger with overrides
@@ -72,15 +75,26 @@ app.use((req, res, next) => {
 
 ### Example Output (Server):
 ```
-2024-01-15T10:30:00.000Z [INFO] Server started {"port":3000,"env":"production"}
-2024-01-15T10:30:01.123Z [ERROR] Database connection failed {"host":"localhost","error":"ECONNREFUSED"}
-2024-01-15T10:30:02.456Z [WARN] High memory usage {"usage":0.85,"threshold":0.8}
+2026-12-18T05:54:42.701Z [INFO] Server started {
+  "port": 3000,
+  "env": "production"
+}
+2026-12-18T05:54:42.701Z [ERROR] Database connection failed {
+  "host": "localhost",
+  "error": "ECONNREFUSED"
+}
+2026-12-18T05:54:42.701Z [WARN] High memory usage {
+  "usage": 0.85,
+  "threshold": 0.8
+}
 ```
 
-With `enableStructuredOutput: true` (the SSR default in production) each line is instead a single JSON object:
+`error` and `warn` lines go to stderr, the others to stdout.
+
+With `enableStructuredOutput: true` (the SSR default in production) each entry is instead one JSON record. The objects you pass become top-level fields:
 
 ```
-{"timestamp":"2024-01-15T10:30:00.000Z","level":"info","message":"Server started {\n  \"port\": 3000\n}","requestId":"7c3f1b2e-9a41-4d0c-8b6e-2f5a9d18c704"}
+{"timestamp":"2026-12-18T05:54:42.701Z","level":"info","message":"Server started","requestId":"0c15eb4d-9654-4093-8c97-2fc4fb06f544","port":3000,"env":"production"}
 ```
 
 ### SSR Configuration Details:
@@ -160,9 +174,19 @@ const LoginForm = () => {
 
 ### Example Output:
 ```
-[SUCCESS] User authenticated {"userId":123,"timestamp":"2025-06-01T10:30:00.000Z"}
-[DEBUG] Component state {"user":{"name":"John"},"isLoading":false}
-[ERROR] Login failed {"error":"Invalid credentials"}
+[SUCCESS] User authenticated {
+  "userId": 123,
+  "role": "admin"
+}
+[DEBUG] Component state {
+  "user": {
+    "name": "John"
+  },
+  "isLoading": false
+}
+[ERROR] Login failed {
+  "error": "Invalid credentials"
+}
 ```
 
 ## Environment-Based Log Levels
@@ -175,7 +199,7 @@ Both SSR and CSR configurations automatically adjust log levels based on your en
 
 ### CSR Log Levels:
 - **Production**: `[]` (empty) - No logs by default, user must explicitly enable
-- **Development**: `["verbose", "debug", "info", "success", "warn", "error", "trace"]` - Full debugging with different ordering
+- **Development**: `["info", "warn", "error", "success", "debug", "trace", "verbose"]` - All levels, same as SSR
 
 ## Configuration Overrides
 
@@ -197,8 +221,16 @@ const debugLogger = createCSRLogger({
 
 ### Example Output (Browser):
 ```
-[SUCCESS] User authenticated {"userId":123,"role":"admin"}
-[DEBUG] Component state {"user":{"name":"John"},"isLoading":false}
+[SUCCESS] User authenticated {
+  "userId": 123,
+  "role": "admin"
+}
+[DEBUG] Component state {
+  "user": {
+    "name": "John"
+  },
+  "isLoading": false
+}
 [INFO] Timer "login-process" completed in 342.00ms
 ```
 

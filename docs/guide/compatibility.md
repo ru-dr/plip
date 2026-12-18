@@ -59,8 +59,9 @@ const auto = createPlip({});
 
 ### Operating Systems
 
-Plip contains no platform-specific code: it writes strings to `console` and,
-for the file transport, uses `node:fs`. Anywhere your JavaScript runtime runs,
+Plip contains no platform-specific code: on Node and Bun it writes to
+`process.stdout` and `process.stderr`, elsewhere to `console`, and the file
+transport uses `node:fs`. Anywhere your JavaScript runtime runs,
 Plip runs. Colors depend on the terminal rather than the OS - see
 [Color Support Detection](#color-support-detection).
 
@@ -87,10 +88,11 @@ not read any `PLIP_*` environment variables of its own - pass configuration to
 
 ### Cloud Platforms
 
-Serverless and PaaS log collectors usually capture stdout without a TTY, so
-`supportsColor()` returns false and output is plain text. That is normally what
-you want; pair it with `enableStructuredOutput: true` so the collector receives
-one JSON object per line. Set `FORCE_COLOR=1` if a platform does render ANSI.
+Serverless and PaaS log collectors usually capture stdout and stderr without a
+TTY, so `supportsColor()` returns false and output is plain text. That is
+normally what you want; pair it with `enableStructuredOutput: true` so the
+collector receives one JSON record per line. `error` and `warn` entries are
+written to stderr, the other levels to stdout. Set `FORCE_COLOR=1` if a platform does render ANSI.
 
 ### Container Environments
 

@@ -116,19 +116,20 @@ plip.info("User action completed", {
 try {
   await riskyOperation();
 } catch (error) {
-  // Good - Complete error context
-  plip.error("Risk operation failed", {
+  // Good - Pass the Error itself, plus the context around it
+  plip.error("User data sync failed", {
     operation: "user_data_sync",
     userId: user.id,
-    error: {
-      message: error.message,
-      stack: error.stack,
-      code: error.code
-    },
     retryCount: attemptNumber,
-    timestamp: new Date()
-  });
+    errorCode: error.code
+  }, error);
 }
+```
+
+An `Error` argument is written to `err` with its `name`, `message` and `stack`. Other properties, such as `code`, are not copied, so add them as fields. In structured output:
+
+```
+{"level":"error","message":"User data sync failed","operation":"user_data_sync","userId":42,"retryCount":3,"errorCode":"ETIMEDOUT","err":{"name":"Error","message":"sync timeout","stack":"Error: sync timeout\n    at …"}}
 ```
 
 ### Don't Log and Rethrow Without Context
@@ -283,7 +284,6 @@ const logEntry = {
   event: 'user_action',
   action: 'login',
   userId: user.id,
-  timestamp: new Date().toISOString(),
   metadata: {
     userAgent: req.headers['user-agent'],
     ip: req.ip,
@@ -293,6 +293,8 @@ const logEntry = {
 
 plip.info("User logged in", logEntry);
 ```
+
+In structured output every key of the object becomes a top-level field of the JSON record. Avoid the core key names `timestamp`, `level`, `message`, `requestId` and `err`: they are written with a `_` prefix (`_timestamp`) so they never replace Plip's own keys. Plip adds a timestamp itself when `enableTimestamp` is on.
 
 ### Searchable Fields
 

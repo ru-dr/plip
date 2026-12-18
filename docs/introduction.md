@@ -47,7 +47,9 @@ console.log('[INFO] User login attempt', { userId: 123 });
 
 // Plip logging
 plip.info("User login attempt", { userId: 123 });
-// Output: [INFO] User login attempt {"userId": 123}
+// [INFO] User login attempt {
+//   "userId": 123
+// }
 
 // Advanced features
 plip.withContext({ sessionId: 'abc-123' }).info("User action", { action: 'click' });
