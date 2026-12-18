@@ -1,5 +1,5 @@
 import type { Logger } from '../types/logger.js';
-import { REDACTED, errorFields } from './shared.js';
+import { REDACTED } from './shared.js';
 
 export interface RequestLike {
   method: string;
@@ -106,7 +106,7 @@ export class NextJSAdapter {
           };
 
           if (error) {
-            logger.error(`${route} - Request failed`, { ...context, ...errorFields(error) });
+            logger.error(`${route} - Request failed`, context, error);
           } else {
             logger.success(`${route} - Request completed`, context);
           }
@@ -128,7 +128,7 @@ export class NextJSAdapter {
         return result;
       } catch (error) {
         logger.error(`API Route failed after ${elapsedMs(startTime)}ms`,
-          error instanceof Error ? errorFields(error) : { error: 'Unknown error', stack: undefined });
+          error instanceof Error ? error : { error: 'Unknown error' });
         throw error;
       }
     }) as T;

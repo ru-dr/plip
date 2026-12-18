@@ -51,7 +51,7 @@ export class TextFormatter {
     if (options.includeRequestId && entry.requestId) parts.push(`[${entry.requestId}]`);
     // formattedMessage carries ANSI codes, which must not reach plain-text sinks.
     if (entry.message) parts.push(escapeLineBreaks(entry.message));
-    const fields = encodeFields(entry.fields);
+    const fields = encodeFields(entry.fields, options.includeRequestId ? entry.requestId : undefined);
     if (fields) parts.push('{' + fields + '}');
     if (entry.err) {
       for (const error of Array.isArray(entry.err) ? entry.err : [entry.err]) parts.push(formatError(error));

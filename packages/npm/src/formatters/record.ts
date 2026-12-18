@@ -31,20 +31,31 @@ function fieldKey(key: string): string {
   return RESERVED_KEYS.has(key) ? '_' + key : key;
 }
 
-function withoutReservedKeys(fields: Record<string, unknown>): Record<string, unknown> {
+/** A `requestId` field equal to the entry's request id is already written as the core key. */
+function isPromotedRequestId(key: string, value: unknown, requestId: string | undefined): boolean {
+  return key === 'requestId' && requestId !== undefined && value === requestId;
+}
+
+function withoutReservedKeys(fields: Record<string, unknown>, requestId: string | undefined): Record<string, unknown> {
   for (const key in fields) {
     if (!RESERVED_KEYS.has(key)) continue;
     const renamed: Record<string, unknown> = {};
-    for (const k in fields) renamed[fieldKey(k)] = fields[k];
+    for (const k in fields) {
+      if (!isPromotedRequestId(k, fields[k], requestId)) renamed[fieldKey(k)] = fields[k];
+    }
     return renamed;
   }
   return fields;
 }
 
-/** Fields as the members of a JSON object, without braces: `"a":1,"b":2`, or '' when none. */
-export function encodeFields(fields: Record<string, unknown> | undefined): string {
+/**
+ * Fields as the members of a JSON object, without braces: `"a":1,"b":2`, or ''
+ * when none. Pass the request id that is written alongside, if any.
+ */
+export function encodeFields(fields: Record<string, unknown> | undefined, requestId?: string): string {
   if (!fields) return '';
-  return JSON.stringify(withoutReservedKeys(fields)).slice(1, -1);
+  const json = JSON.stringify(withoutReservedKeys(fields, requestId));
+  return json.length > 2 ? json.slice(1, -1) : '';
 }
 
 export function toJsonRecord(entry: LogEntry, options: JsonRecordOptions = {}): SerializedLogEntry {
@@ -52,9 +63,13 @@ export function toJsonRecord(entry: LogEntry, options: JsonRecordOptions = {}): 
   if (options.timestamp !== false) record.timestamp = toIsoString(entry.timestamp);
   if (options.level !== false) record.level = entry.level;
   if (options.message !== false) record.message = entry.message;
-  if (options.requestId !== false && entry.requestId) record.requestId = entry.requestId;
+  const requestId = options.requestId !== false ? entry.requestId : undefined;
+  if (requestId) record.requestId = requestId;
   if (options.fields !== false && entry.fields) {
-    for (const key in entry.fields) record[fieldKey(key)] = entry.fields[key];
+    for (const key in entry.fields) {
+      const value = entry.fields[key];
+      if (!isPromotedRequestId(key, value, requestId)) record[fieldKey(key)] = value;
+    }
   }
   if (entry.err) record.err = entry.err;
   return record;
@@ -65,7 +80,8 @@ export function toJsonRecord(entry: LogEntry, options: JsonRecordOptions = {}): 
  * order holds even for integer-like field names.
  */
 export function formatJsonLine(entry: LogEntry, options: JsonRecordOptions = {}): string {
-  return jsonLine(entry, options, options.fields !== false ? encodeFields(entry.fields) : '');
+  const requestId = options.requestId !== false ? entry.requestId : undefined;
+  return jsonLine(entry, options, options.fields !== false ? encodeFields(entry.fields, requestId) : '');
 }
 
 /** `formatJsonLine` with the fields already encoded, so a logger can reuse its context's encoding. */

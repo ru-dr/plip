@@ -1,5 +1,5 @@
 import type { Logger, LogTimer } from '../types/logger.js';
-import { REDACTED, errorFields } from './shared.js';
+import { REDACTED } from './shared.js';
 
 export interface ReactLoggerOptions {
   includeComponentName?: boolean;
@@ -58,10 +58,9 @@ export class ReactAdapter {
     return {
       onError: (error: Error, errorInfo: { componentStack: string }) => {
         this.logger.error(`React Error Boundary: ${componentName}`, {
-          ...errorFields(error),
           componentStack: errorInfo.componentStack,
           component: componentName,
-        });
+        }, error);
       },
     };
   }

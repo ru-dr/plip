@@ -61,7 +61,8 @@ describe('ReactAdapter', () => {
 
     expect(entries[0]!.level).toBe('error');
     expect(entries[0]!.message).toBe('React Error Boundary: Page');
-    expect(entries[0]!.fields).toMatchObject({ error: 'render failed', componentStack: 'at Page', component: 'Page' });
+    expect(entries[0]!.fields).toEqual({ componentStack: 'at Page', component: 'Page' });
+    expect(entries[0]!.err).toMatchObject({ name: 'Error', message: 'render failed' });
   });
 
   test('lifecycle hooks are inert unless logLifecycle is enabled', () => {
@@ -206,7 +207,8 @@ describe('NextJSAdapter', () => {
 
     expect(entries[1]!.level).toBe('error');
     expect(entries[1]!.message).toContain('Request failed');
-    expect(entries[1]!.fields).toMatchObject({ error: 'handler blew up', status: 500 });
+    expect(entries[1]!.fields).toMatchObject({ status: 500 });
+    expect(entries[1]!.err).toMatchObject({ message: 'handler blew up' });
   });
 
   test('withAPIRoute logs success and rethrows failures', async () => {
@@ -222,6 +224,6 @@ describe('NextJSAdapter', () => {
     });
     await expect(bad(request())).rejects.toThrow('route failed');
     expect(entries[3]!.level).toBe('error');
-    expect(entries[3]!.fields).toMatchObject({ error: 'route failed' });
+    expect(entries[3]!.err).toMatchObject({ message: 'route failed' });
   });
 });

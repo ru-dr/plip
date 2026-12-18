@@ -223,4 +223,17 @@ describe('FileTransport', () => {
     const transport = new FileTransport({ name: 'file', filename, datePattern: 'YYYY-MM-DD' });
     expect(transport.name).toBe('file');
   });
+
+  test('maxQueueSize below 1 is treated as 1, so drops are still reported', async () => {
+    const errors: unknown[] = [];
+    const transport = new FileTransport({
+      name: 'file', filename, format: 'text', maxQueueSize: 0,
+      onError: error => errors.push((error as Error).message),
+    });
+    void transport.log(entry('kept'));
+    void transport.log(entry('dropped'));
+    await transport.flush();
+    expect(readFileSync(filename, 'utf8')).toContain('kept');
+    expect(errors).toEqual(['FileTransport dropped 1 entries: write queue full']);
+  });
 });

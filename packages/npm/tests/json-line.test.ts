@@ -95,7 +95,8 @@ describe('entry model', () => {
 
     expect(entries[0]!.message).toBe('failed');
     expect(entries[0]!.err).toEqual({ name: 'Error', message: 'boom', stack: 'Error: boom\n    at f (a.js:1:1)' });
-    expect(entries[1]!.message).toBe('');
+    // An error logged on its own takes the error's message.
+    expect(entries[1]!.message).toBe('bad');
     expect((entries[1]!.err as { name: string }).name).toBe('TypeError');
     expect(entries[2]!.err).toEqual({ name: 'RangeError', message: 'range' });
   });
@@ -128,8 +129,8 @@ describe('structured output', () => {
     logger.child({ requestId: 'r-1', svc: 'api' }).error('failed', { userId: 42 }, errorWithStack('boom'));
 
     const line = entries[0]!.formattedMessage;
-    expect(Object.keys(JSON.parse(line))).toEqual(['timestamp', 'level', 'message', 'requestId', '_requestId', 'svc', 'userId', 'err']);
-    expect(line).toEndWith('"level":"error","message":"failed","requestId":"r-1","_requestId":"r-1","svc":"api","userId":42,"err":{"name":"Error","message":"boom"}}');
+    expect(Object.keys(JSON.parse(line))).toEqual(['timestamp', 'level', 'message', 'requestId', 'svc', 'userId', 'err']);
+    expect(line).toEndWith('"level":"error","message":"failed","requestId":"r-1","svc":"api","userId":42,"err":{"name":"Error","message":"boom"}}');
   });
 
   test('keeps core keys first even for integer-like field names', () => {
@@ -291,6 +292,31 @@ describe('TextFormatter', () => {
 
     const line = new TextFormatter({ includeTimestamp: false }).format(entries[0]!);
     expect(line).not.toContain('\n');
-    expect(line).toStartWith('[ERROR  ] [r-9] multi\\nline {"_requestId":"r-9","userId":1} err=Error: boom\\n    at ');
+    expect(line).toStartWith('[ERROR  ] [r-9] multi\\nline {"userId":1} err=Error: boom\\n    at ');
+  });
+});
+
+describe('v3 consistency rules', () => {
+  test('a context requestId equal to the entry requestId is written once, as the core key', () => {
+    const { logger, entries } = capture({ enableStructuredOutput: true, includeRequestId: true });
+    logger.child({ requestId: 'r-1' }).info('x');
+    const record = JSON.parse(entries[0]!.formattedMessage);
+    expect(record.requestId).toBe('r-1');
+    expect(record._requestId).toBeUndefined();
+    expect(toJsonRecord(entries[0]!)).not.toHaveProperty('_requestId');
+  });
+
+  test('a requestId field is kept, underscored, when the core requestId is not written', () => {
+    const { logger, entries } = capture({ enableStructuredOutput: true, includeRequestId: false });
+    logger.child({ requestId: 'r-1' }).info('x');
+    expect(JSON.parse(entries[0]!.formattedMessage)._requestId).toBe('r-1');
+  });
+
+  test('a lone error fills an empty message; text arguments win', () => {
+    const { logger, entries } = capture({});
+    logger.error(new Error('boom'));
+    logger.error('failed', new Error('boom'));
+    expect(entries[0]!.message).toBe('boom');
+    expect(entries[1]!.message).toBe('failed');
   });
 });

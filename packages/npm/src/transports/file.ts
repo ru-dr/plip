@@ -13,6 +13,8 @@ const DEFAULT_MAX_QUEUE_SIZE = 10_000;
 /** Appends entries to a file as JSON or plain text, with optional size-based rotation. Node and Bun only. */
 export class FileTransport extends BaseTransport<FileTransportConfig> {
   private readonly formatter: JsonFormatter | TextFormatter;
+  // At least 1: a zero-size queue would drop everything without ever reporting it.
+  private readonly maxQueueSize: number;
   private queue: string[] = [];
   /** Entries dropped on a full queue since the last report. */
   private dropped = 0;
@@ -27,6 +29,7 @@ export class FileTransport extends BaseTransport<FileTransportConfig> {
 
   constructor(config: FileTransportConfig) {
     super(config);
+    this.maxQueueSize = Math.max(1, config.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE);
     this.formatter = config.format === 'json' ? new JsonFormatter() : new TextFormatter();
   }
 
@@ -36,7 +39,7 @@ export class FileTransport extends BaseTransport<FileTransportConfig> {
    * pending write when the queue is full and the entry is dropped.
    */
   log(entry: FormattedLogEntry): Promise<void> {
-    if (this.queue.length < (this.config.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE)) {
+    if (this.queue.length < this.maxQueueSize) {
       this.queue.push(this.formatter.format(entry) + '\n');
     } else {
       this.dropped++;

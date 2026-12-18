@@ -172,7 +172,9 @@ export class PlipLogger implements Logger {
       }
     }
 
-    entry.message = message;
+    // An error logged on its own still gets a readable message.
+    const firstError = Array.isArray(err) ? err[0] : err;
+    entry.message = message === '' && firstError ? firstError.message : message;
     if (fields !== undefined && hasKeys(fields)) entry.fields = fields;
     entry.err = err;
   }
@@ -228,8 +230,8 @@ export class PlipLogger implements Logger {
   /** Same line as `formatJsonLine`; context-only fields reuse the context's encoding. */
   private formatJsonLine(entry: FormattedLogEntry): string {
     const fieldsJson = entry.fields === this.context
-      ? this.contextJson ??= encodeFields(this.context)
-      : encodeFields(entry.fields);
+      ? this.contextJson ??= encodeFields(this.context, entry.requestId)
+      : encodeFields(entry.fields, entry.requestId);
     return jsonLine(entry, this.config.enableTimestamp ? WITH_TIMESTAMP : WITHOUT_TIMESTAMP, fieldsJson);
   }
 
