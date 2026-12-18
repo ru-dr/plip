@@ -40,10 +40,35 @@ export class RemoteTransport extends BaseTransport {
       requestId: entry.requestId,
     });
 
-    if (this.batch.length >= (config.batchSize || DEFAULT_BATCH_SIZE)) {
+    if (!this.sending && this.batch.length >= (config.batchSize || DEFAULT_BATCH_SIZE)) {
       void this.send();
     }
   }
+
+  /**
+   * At most one request is in flight. Entries logged meanwhile accumulate and
+   * go out together once it settles, so a burst costs a few large requests
+   * instead of one concurrent request per `batchSize` entries.
+   */
+  private sending: Promise<void> | null = null;
+
+  private send(): Promise<void> {
+    if (this.sending) {
+      return this.sending.then(() => this.send());
+    }
+    if (this.batch.length === 0) return Promise.resolve();
+    const run = this.sendBatch().finally(() => {
+      this.sending = null;
+      const config = this.config as RemoteTransportConfig;
+      if (this.flushTimer && this.batch.length >= (config.batchSize || DEFAULT_BATCH_SIZE) && !this.failedLast) {
+        void this.send();
+      }
+    });
+    this.sending = run;
+    return run;
+  }
+
+  private failedLast = false;
 
   private startFlushTimer(): void {
     const config = this.config as RemoteTransportConfig;
@@ -57,12 +82,15 @@ export class RemoteTransport extends BaseTransport {
     (this.flushTimer as any)?.unref?.();
   }
 
-  private async send(): Promise<void> {
-    if (this.batch.length === 0) return;
+  private async sendBatch(): Promise<void> {
+    this.failedLast = false;
 
     const config = this.config as RemoteTransportConfig;
-    const logsToSend = this.batch;
-    this.batch = [];
+    // Bound each request; anything beyond goes out in the next one.
+    const logsToSend = this.batch.length > MAX_BUFFERED_LOGS
+      ? this.batch.splice(0, MAX_BUFFERED_LOGS)
+      : this.batch;
+    if (logsToSend === this.batch) this.batch = [];
 
     const payload: LogBatch = { logs: logsToSend, timestamp: Date.now() };
 
@@ -99,6 +127,7 @@ export class RemoteTransport extends BaseTransport {
         this.batch = this.batch.slice(-MAX_BUFFERED_LOGS);
       }
 
+      this.failedLast = true;
       this.reportError(error);
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
@@ -111,7 +140,7 @@ export class RemoteTransport extends BaseTransport {
       this.flushTimer = null;
     }
 
-    await this.send();
+    await this.flush();
   }
 
   /** @deprecated Use `flush()`. */
@@ -119,9 +148,11 @@ export class RemoteTransport extends BaseTransport {
     await this.send();
   }
 
-  /** Called by `Logger.flush()`. */
+  /** Called by `Logger.flush()`. Stops early if the endpoint fails. */
   async flush(): Promise<void> {
-    await this.send();
+    do {
+      await this.send();
+    } while (this.batch.length > 0 && !this.failedLast);
   }
 
   getBatchSize(): number {
