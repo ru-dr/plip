@@ -32,7 +32,7 @@ const userLogger = logger.withContext({
 });
 
 userLogger.info("User performed action", { action: "login" });
-// Includes both the attached context and the additional data
+// The context and the call's object are merged; in JSON output they are top-level fields
 ```
 
 #### `child(context: Record<string, any>): PlipLogger`
@@ -289,7 +289,9 @@ const logger = new PlipLogger(
 
 ### Log Level Methods
 
-#### `verbose(...args: any[]): void`
+Every level method returns a `Promise<void>` that resolves once asynchronous transports (file, remote) have finished with the entry. You don't need to await it; use `flush()` before exit instead. `error` and `warn` are written to stderr, the other levels to stdout.
+
+#### `verbose(...args: any[]): Promise<void>`
 
 Logs verbose debugging information.
 
@@ -298,9 +300,17 @@ logger.verbose("Function entered", { params: { id: 123 } });
 logger.verbose("Processing item", 5, "of", 10);
 ```
 
-**Output**: `[VERBOSE] Function entered { "params": { "id": 123 } }`
+**Output**:
 
-#### `debug(...args: any[]): void`
+```
+[VERBOSE] Function entered {
+  "params": {
+    "id": 123
+  }
+}
+```
+
+#### `debug(...args: any[]): Promise<void>`
 
 Logs debug information for development.
 
@@ -309,9 +319,15 @@ logger.debug("Cache miss for key", { key: "user:123" });
 logger.debug("Variable state:", { count: 42, active: true });
 ```
 
-**Output**: `[DEBUG] Cache miss for key { "key": "user:123" }`
+**Output**:
 
-#### `info(...args: any[]): void`
+```
+[DEBUG] Cache miss for key {
+  "key": "user:123"
+}
+```
+
+#### `info(...args: any[]): Promise<void>`
 
 Logs general information messages.
 
@@ -322,7 +338,7 @@ logger.info("User authenticated", { userId: "123", role: "admin" });
 
 **Output**: `[INFO] Server started on port 3000`
 
-#### `success(...args: any[]): void`
+#### `success(...args: any[]): Promise<void>`
 
 Logs successful operations.
 
@@ -333,7 +349,7 @@ logger.success("Email sent to", "user@example.com");
 
 **Output**: `[SUCCESS] Database connected successfully`
 
-#### `warn(...args: any[]): void`
+#### `warn(...args: any[]): Promise<void>`
 
 Logs warning messages.
 
@@ -342,9 +358,15 @@ logger.warn("API rate limit approaching", { remaining: 10 });
 logger.warn("Deprecated method used:", "oldFunction()");
 ```
 
-**Output**: `[WARN] API rate limit approaching { "remaining": 10 }`
+**Output** (on stderr):
 
-#### `error(...args: any[]): void`
+```
+[WARN] API rate limit approaching {
+  "remaining": 10
+}
+```
+
+#### `error(...args: any[]): Promise<void>`
 
 Logs error messages.
 
@@ -353,9 +375,16 @@ logger.error("Failed to connect to database", error);
 logger.error("Validation failed", { field: "email", value: "invalid" });
 ```
 
-**Output**: `[ERROR] Failed to connect to database Error: Connection timeout`
+**Output** (on stderr), when `error` is `new Error("Connection timeout")`:
 
-#### `trace(...args: any[]): void`
+```
+[ERROR] Failed to connect to database Error: Connection timeout
+    at …
+```
+
+In JSON output the error goes to `err` as `{ name, message, stack }`.
+
+#### `trace(...args: any[]): Promise<void>`
 
 Logs trace-level diagnostic information. Stack traces are not captured automatically; pass an `Error` if you want one.
 
@@ -364,7 +393,14 @@ logger.trace("Execution path", { function: "processUser", line: 42 });
 logger.trace("Stack trace for debugging");
 ```
 
-**Output**: `[TRACE] Execution path { "function": "processUser", "line": 42 }`
+**Output**:
+
+```
+[TRACE] Execution path {
+  "function": "processUser",
+  "line": 42
+}
+```
 
 ## Configuration Methods
 
@@ -380,7 +416,11 @@ const customLogger = plip
 
 // Context is automatically included in all logs
 customLogger.info("Request processed", { endpoint: "/users" });
-// Output: [INFO] Request processed {"service":"api","version":"1.0","endpoint":"/users"}
+// [INFO] Request processed {
+//   "service": "api",
+//   "version": "1.0",
+//   "endpoint": "/users"
+// }
 
 // Note: Logging methods (info, debug, etc.) do not support chaining
 plip.info("Starting operation");
@@ -390,28 +430,41 @@ plip.success("Operation completed");
 
 ### `withContext(context: Record<string, any>): PlipLogger`
 
-Adds persistent context to all log messages. Context is merged with any data provided to individual log calls:
+Adds persistent context to all log messages. Context is merged with the plain objects passed to individual log calls; call keys override context keys:
 
 ```typescript
 // Create a logger with persistent context
 const authLogger = plip.withContext({ scope: "auth", service: "user-service" });
 
 // Context is automatically included
-authLogger.info("Login attempt"); 
-// Output: [INFO] Login attempt {"scope":"auth","service":"user-service"}
+authLogger.info("Login attempt");
+// [INFO] Login attempt {
+//   "scope": "auth",
+//   "service": "user-service"
+// }
 
 authLogger.error("Login failed", { userId: 123, reason: "invalid_password" });
-// Output: [ERROR] Login failed {"scope":"auth","service":"user-service","userId":123,"reason":"invalid_password"}
+// [ERROR] Login failed {
+//   "scope": "auth",
+//   "service": "user-service",
+//   "userId": 123,
+//   "reason": "invalid_password"
+// }
 
 // Context can be extended by chaining
 const requestLogger = authLogger.withContext({ requestId: "req-456" });
 requestLogger.warn("Rate limit exceeded");
-// Output: [WARN] Rate limit exceeded {"scope":"auth","service":"user-service","requestId":"req-456"}
+```
+
+With `enableStructuredOutput: true`, the merged context and objects become top-level fields of the JSON record:
+
+```
+{"level":"error","message":"Login failed","scope":"auth","service":"user-service","userId":123,"reason":"invalid_password"}
 ```
 
 ## Data Parameter
 
-The optional `data` parameter accepts any serializable value:
+Log methods take any number of values after the message. In the console text line they are shown in order. In JSON output and for transports they are split: strings and other scalars form `message`, plain objects become `fields`, and `Error` objects go to `err` (see [`LogEntry`](/api/types#logentry-formattedlogentry)).
 
 ### Primitive Values
 
@@ -466,10 +519,10 @@ plip.info("Message", undefined);
 plip.info("Message", Symbol("test"));
 ```
 
-Values that `JSON.stringify` cannot handle — most notably objects containing circular references — will throw. Break the cycle (or pass a pre-serialized string) before logging them:
+Values that `JSON.stringify` cannot handle, most notably objects containing circular references, make the call return a rejected promise (`TypeError: Converting circular structure to JSON`) and nothing is logged. Break the cycle (or pass a pre-serialized string) before logging them:
 
 ```typescript
-// This throws: JSON.stringify cannot serialize a circular structure
+// Returns a rejected promise: JSON.stringify cannot serialize a circular structure
 // plip.info("Message", objectWithCircularReference);
 ```
 
@@ -559,10 +612,8 @@ class UserService {
       this.logger.success("User created successfully", { userId: user.id });
       return user;
     } catch (error) {
-      this.logger.error("Failed to create user", {
-        email: userData.email,
-        error: error.message
-      });
+      // The Error goes to `err` with its stack
+      this.logger.error("Failed to create user", { email: userData.email }, error);
       throw error;
     }
   }

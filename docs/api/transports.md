@@ -28,6 +28,8 @@ interface Transport {
 
 `flush()` is optional. When present it is called by `Logger.flush()` and should drain whatever the transport has buffered. Transports that write synchronously do not need it.
 
+`BaseTransport` takes its config type as a generic parameter, `BaseTransport<C extends TransportConfig = TransportConfig>`, so a subclass gets a typed `this.config`. It implements `shouldLog` (from `level` and `silent`), `configure` and an empty `close`, and gives subclasses `reportError(error)`, which routes a failure to `onError`.
+
 ## TransportConfig
 
 Base configuration interface for all transports.
@@ -59,9 +61,11 @@ A logger-level `onError` (see [Configuration API](/api/configuration)) covers tr
 
 ## ConsoleTransport
 
-Logs messages to the console.
+Prints each entry's `formattedMessage`. `error` and `warn` go to stderr; every other level goes to stdout.
 
-Formatting is owned by the logger: the level prefix (for example `[INFO]`), colors, and object highlighting are all applied before the entry reaches the transport. The console transport only decides whether to keep the ANSI codes the logger produced.
+Formatting is owned by the logger: the level prefix (for example `[INFO]`), colors, and object highlighting are all applied before the entry reaches the transport. The console transport only decides whether to keep the ANSI codes the logger produced and which stream to write to.
+
+On Node and Bun it writes to `process.stdout` and `process.stderr` directly. Browsers, Deno, worker threads and `process` shims use the console methods instead: `console.error` for `error`, `console.warn` for `warn` and `console.log` for the rest. If a console method has been replaced after Plip was imported (a test spy, for example), that level goes through the replacement so it still sees the line.
 
 ```typescript
 import { ConsoleTransport } from '@ru-dr/plip';
@@ -84,14 +88,22 @@ const consoleTransport = new ConsoleTransport({ name: 'console' });
 ```typescript
 interface ConsoleTransportConfig extends TransportConfig {
   useColors?: boolean;           // Keep ANSI codes (default: true); set false to strip them before printing
+  useStdout?: boolean;           // Write to process.stdout/stderr on Node and Bun (default: true); false always uses the console methods
 }
 ```
 
+Set `useStdout: false` when something patches the console before Plip loads and must see every line.
+
 ## FileTransport
 
-Writes log messages to files with optional rotation and formatting.
+Writes log entries to files with optional rotation. Node and Bun only.
 
-With `format: 'text'`, the `TextFormatter` writes the raw `entry.message`, so log files never contain ANSI color codes.
+Each entry is one line. `format: 'json'` uses `JsonFormatter` and writes the JSON record; the default `format: 'text'` uses `TextFormatter`. Neither uses `formattedMessage`, so files never contain ANSI color codes. For `logger.withContext({ service: 'checkout' }).error('payment failed', { orderId: 1234 }, new Error('card declined'))`:
+
+```
+json: {"timestamp":"2026-12-18T05:50:35.631Z","level":"error","message":"payment failed","service":"checkout","orderId":1234,"err":{"name":"Error","message":"card declined","stack":"Error: card declined\n    at …"}}
+text: 2026-12-18T05:50:35.631Z [ERROR  ] payment failed {"service":"checkout","orderId":1234} err=Error: card declined\n    at …
+```
 
 ```typescript
 import { FileTransport } from '@ru-dr/plip';
@@ -114,11 +126,13 @@ interface FileTransportConfig extends TransportConfig {
   maxSize?: number;              // Max file size in bytes; rotation is disabled when unset
   maxFiles?: number;              // Max number of rotated files (default: 5)
   format?: 'json' | 'text';      // Output format (default: 'text')
-  datePattern?: string;          // Reserved for date-based rotation; currently unused
+  maxQueueSize?: number;         // Entries waiting for a write before new ones are dropped (default: 10000, minimum 1)
 }
 ```
 
-`log()` returns a promise that resolves once the entry has been appended, so writes can be awaited. Rotation is size-based: when `maxSize` is set and the file exceeds it, the file is renamed to `app.1.log`, `app.2.log`, … up to `maxFiles`, and the oldest is deleted.
+`log()` returns a promise that resolves once the entry has been appended, so writes can be awaited. Entries logged in the same tick are written together. If more than `maxQueueSize` entries are waiting, new ones are dropped; after the next successful write the transport reports one error for the burst through `onError`, for example `FileTransport dropped 3 entries: write queue full`.
+
+Rotation is size-based: when `maxSize` is set and the file exceeds it, the file is renamed to `app.1.log`, `app.2.log`, … up to `maxFiles`, and the oldest is deleted.
 
 **Methods**:
 - `flush(): Promise<void>` — drains the write queue, repeating until nothing is left pending
@@ -160,11 +174,17 @@ interface RemoteTransportConfig extends TransportConfig {
 }
 ```
 
-When `apiKey` is set it is sent as an `Authorization: Bearer <apiKey>` header. Batches are POSTed as `{ logs, timestamp }`; a failed request re-queues the batch (capped at 1000 buffered entries).
+When `apiKey` is set it is sent as an `Authorization: Bearer <apiKey>` header. Batches are POSTed as `{ logs, timestamp }`, where `logs` is an array of JSON records (`SerializedLogEntry`) and `timestamp` is the send time in milliseconds:
+
+```json
+{"logs":[{"timestamp":"2026-12-18T05:52:02.368Z","level":"info","message":"order created","service":"checkout","orderId":1234}],"timestamp":1797573122369}
+```
+
+At most one request is in flight, with up to 1000 entries; entries logged meanwhile go out together once it settles. A failed request re-queues the batch (capped at 1000 buffered entries).
 
 **Methods**:
 - `flush(): Promise<void>` — sends any buffered logs immediately; also called by `Logger.flush()`
-- `forceFlush(): Promise<void>` — **deprecated**, an alias of `flush()`. Still works; prefer `flush()`
+- `forceFlush(): Promise<void>` — **deprecated**, sends one batch. Still works; prefer `flush()`
 - `getBatchSize(): number` — number of logs currently buffered
 - `close(): Promise<void>` — stops the flush timer and flushes remaining logs
 
@@ -198,15 +218,15 @@ const browserTransport = new BrowserTransport({
 interface BrowserTransportConfig extends TransportConfig {
   useLocalStorage?: boolean;     // Store logs in localStorage (default: false)
   storageKey?: string;           // localStorage key (default: 'plip-logs')
-  maxStorageSize?: number;       // Max storage size in bytes (default: 1MB)
+  maxStorageSize?: number;       // Max stored size in characters of JSON (default: 1048576)
   enableConsoleGroup?: boolean;  // Group logs in console (default: false)
 }
 ```
 
-Console grouping is only used when the entry has a non-empty context; otherwise the formatted message is printed directly. Oldest entries are dropped once stored logs exceed `maxStorageSize`.
+Console grouping is only used when the entry has `fields` (context or plain-object arguments). The group is titled `LEVEL: message` and logs the fields and the request id; otherwise the formatted message is printed with `console.log`. Stored entries are JSON records, the same shape `RemoteTransport` sends. Oldest entries are dropped once stored logs exceed `maxStorageSize`.
 
 **Methods**:
-- `getLogs(): StoredLogEntry[]` — returns the entries persisted in localStorage
+- `getLogs(): SerializedLogEntry[]` — returns the entries persisted in localStorage
 - `clearLogs(): void` — removes the stored entries
 
 ## Usage Examples
@@ -265,7 +285,7 @@ if (process.env.NODE_ENV === 'production') {
 Create custom transports by extending `BaseTransport`:
 
 ```typescript
-import { BaseTransport } from '@ru-dr/plip';
+import { BaseTransport, formatJsonLine } from '@ru-dr/plip';
 import type { TransportConfig, FormattedLogEntry } from '@ru-dr/plip';
 
 class CustomTransport extends BaseTransport {
@@ -276,8 +296,8 @@ class CustomTransport extends BaseTransport {
   }
 
   log(entry: FormattedLogEntry): void {
-    // Custom logging logic
-    this.buffer.push(`[${entry.level}] ${entry.message}`);
+    // The same JSON line Plip's own sinks write
+    this.buffer.push(formatJsonLine(entry));
   }
 
   // Optional: called by logger.flush()
@@ -299,4 +319,79 @@ const customTransport = new CustomTransport({
 });
 
 logger.addTransport(customTransport);
+```
+
+Read the parts of an entry directly when you need a different shape: `entry.message` is the text, `entry.fields` the context and object arguments, `entry.err` the serialized errors. See [`LogEntry`](/api/types#logentry-formattedlogentry).
+
+For a typed config, pass it to `BaseTransport`:
+
+```typescript
+interface QueueTransportConfig extends TransportConfig {
+  queueName: string;
+}
+
+class QueueTransport extends BaseTransport<QueueTransportConfig> {
+  log(entry: FormattedLogEntry): void {
+    publish(this.config.queueName, entry.message, entry.fields);
+  }
+}
+```
+
+## Formatters
+
+`FileTransport` formats entries with `JsonFormatter` or `TextFormatter`. Both are exported for use in your own transports, along with the helpers that build the JSON record.
+
+### `toJsonRecord` and `formatJsonLine`
+
+```typescript
+function toJsonRecord(entry: LogEntry, options?: JsonRecordOptions): SerializedLogEntry;
+function formatJsonLine(entry: LogEntry, options?: JsonRecordOptions): string;
+```
+
+`toJsonRecord` returns the JSON record as an object; `formatJsonLine` returns it as one compact line with no trailing newline. Keys are written in this order:
+
+```
+timestamp?  level  message  requestId?  <fields...>  err?
+```
+
+Every key is included by default; pass `JsonRecordOptions` to leave some out. A field named like a core key gets a `_` prefix, and a `requestId` field equal to the entry's request id is written once, as the core key.
+
+```typescript
+import { formatJsonLine } from '@ru-dr/plip';
+
+formatJsonLine(entry, { timestamp: false });
+// {"level":"info","message":"order created","service":"checkout","orderId":1234}
+```
+
+### `JsonFormatter`
+
+```typescript
+interface JsonFormatterOptions {
+  includeTimestamp?: boolean;  // default: true
+  includeLevel?: boolean;      // default: true
+  includeMessage?: boolean;    // default: true
+  includeContext?: boolean;    // writes fields (context and object arguments); default: true
+  includeRequestId?: boolean;  // default: true
+  pretty?: boolean;            // indent with two spaces; default: false
+}
+```
+
+`new JsonFormatter().format(entry)` returns the same line as `formatJsonLine(entry)`.
+
+### `TextFormatter`
+
+```typescript
+interface TextFormatterOptions {
+  includeTimestamp?: boolean;                 // default: true
+  includeLevel?: boolean;                     // default: true
+  includeRequestId?: boolean;                 // default: true
+  timestampFormat?: 'iso' | 'local' | 'time'; // default: 'iso'
+  levelPadding?: number;                      // default: 7
+}
+```
+
+Writes one uncolored line per entry: `<timestamp> [LEVEL  ] [requestId] message {fields} err=<name>: <message>`. Fields are compact JSON. The error's stack follows its message, and line breaks in the stack and the message are escaped as `\n` and `\r`, so an entry never spans lines.
+
+```
+2026-12-18T05:50:35.630Z [INFO   ] order created {"service":"checkout","orderId":1234}
 ```

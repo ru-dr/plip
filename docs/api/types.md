@@ -11,13 +11,13 @@ The main logger interface providing all logging methods. `PlipLogger` is the cla
 ```typescript
 interface Logger {
   // Log level methods
-  verbose(...args: any[]): void;
-  debug(...args: any[]): void;
-  info(...args: any[]): void;
-  success(...args: any[]): void;
-  warn(...args: any[]): void;
-  error(...args: any[]): void;
-  trace(...args: any[]): void;
+  verbose(...args: any[]): Promise<void>;
+  debug(...args: any[]): Promise<void>;
+  info(...args: any[]): Promise<void>;
+  success(...args: any[]): Promise<void>;
+  warn(...args: any[]): Promise<void>;
+  error(...args: any[]): Promise<void>;
+  trace(...args: any[]): Promise<void>;
 
   // Configuration methods (each returns a new logger)
   configure(config: Partial<PlipConfig>): Logger;
@@ -46,13 +46,13 @@ interface Logger {
 All logging methods follow the same signature pattern:
 
 ```typescript
-type LogMethod = (...args: any[]) => void;
+type LogMethod = (...args: any[]) => Promise<void>;
 ```
 
 **Parameters**:
-- `args`: Any number of values. Strings are printed as-is, `Error` instances print their stack, and other values are JSON-serialized.
+- `args`: Any number of values. The console text line shows them in order: strings as-is, `Error` instances with their stack, other values pretty-printed as JSON. For transports and JSON output the logger splits them into `message`, `fields` and `err` (see [`LogEntry`](#logentry-formattedlogentry)).
 
-**Returns**: `void` — logging methods do not chain.
+**Returns**: `Promise<void>`, resolved once asynchronous transports have finished with the entry. You don't need to await it. Transport failures go to `onError` and never reject it; it rejects only if the entry cannot be built, for example when an argument has a circular reference. Logging methods do not chain.
 
 ### `PlipConfig`
 
@@ -135,18 +135,70 @@ interface LogTimer {
 
 ### `LogEntry` / `FormattedLogEntry`
 
+What transports and formatters receive for each log call.
+
 ```typescript
 interface LogEntry {
   level: LogLevel;
   message: string;
   timestamp: Date;
-  context?: Record<string, any>;
+  fields?: Record<string, unknown>;
+  err?: SerializedError | SerializedError[];
   requestId?: string;
-  args: any[];
+  args: unknown[];
 }
 
 interface FormattedLogEntry extends LogEntry {
   formattedMessage: string;
+}
+```
+
+The logger splits the call's arguments once:
+
+- `message`: string arguments and other non-object values, joined with one space. Arrays, class instances, `Date` and plain objects with a `toJSON` method are added as compact JSON. When there is no text but there is an error, `message` is the first error's message.
+- `fields`: the logger's context (when `includeContext` is on) merged with every plain-object argument, left to right, so later keys win. `undefined` when empty.
+- `err`: every `Error` argument as a `SerializedError`; an array when there are several. `undefined` when none.
+- `args`: the call's arguments, unchanged.
+- `formattedMessage`: the line the console prints, either the colored text line or the JSON record in structured mode.
+
+### `SerializedError`
+
+```typescript
+interface SerializedError {
+  name: string;
+  message: string;
+  stack?: string;   // omitted when the error has no stack
+}
+```
+
+### `SerializedLogEntry`
+
+The JSON record that structured output, `JsonFormatter`, `FileTransport` (json), `RemoteTransport` and `BrowserTransport` write. Build one with [`toJsonRecord`](/api/transports#formatters).
+
+```typescript
+interface SerializedLogEntry {
+  timestamp?: string;   // ISO-8601
+  level: LogLevel;
+  message: string;
+  requestId?: string;
+  err?: SerializedError | SerializedError[];
+  [field: string]: unknown;   // fields, between requestId and err
+}
+```
+
+A field named `timestamp`, `level`, `message`, `requestId` or `err` is written with a leading underscore (`_level`), so it never replaces a core key.
+
+### `JsonRecordOptions`
+
+Which keys `toJsonRecord` and `formatJsonLine` write. Each defaults to `true`.
+
+```typescript
+interface JsonRecordOptions {
+  timestamp?: boolean;
+  level?: boolean;
+  message?: boolean;
+  fields?: boolean;
+  requestId?: boolean;
 }
 ```
 
@@ -381,7 +433,7 @@ type ErrorMethod = Logger['error'];
 type ConfigureMethod = Logger['configure'];
 
 // Extract method signature
-type LogMethodSignature = (...args: any[]) => void;
+type LogMethodSignature = (...args: any[]) => Promise<void>;
 ```
 
 ## Type Examples
@@ -522,6 +574,11 @@ import type {
   LogTimer,
   LogEntry,
   FormattedLogEntry,
+  SerializedError,
+  SerializedLogEntry,
+  JsonRecordOptions,
+  JsonFormatterOptions,
+  TextFormatterOptions,
   Transport,
   TransportConfig,
   ConsoleTransportConfig,

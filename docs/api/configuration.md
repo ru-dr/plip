@@ -17,7 +17,7 @@ interface PlipConfig {
   devOnly?: boolean;
   // Enhanced configuration for better SSR/CSR support
   enableTimestamp?: boolean; // For server logs with timing information
-  enableStructuredOutput?: boolean; // For JSON-formatted output suitable for log aggregation
+  enableStructuredOutput?: boolean; // One JSON record per line, for log aggregation
   includeRequestId?: boolean; // For request correlation in SSR
   includeContext?: boolean; // Whether to include context by default
   onError?: LogErrorHandler; // Called when a transport throws or rejects
@@ -121,27 +121,41 @@ Controls whether timestamps are included in log messages.
 
 - **Type**: `boolean | undefined`
 - **Default**: `false` (CSR), `true` (SSR)
-- **Description**: When `true`, adds timestamp information to log entries
+- **Description**: When `true`, prefixes console lines with an ISO-8601 timestamp, and adds a `timestamp` key to structured output
 
 ```typescript
 const logger = createPlip({ enableTimestamp: true });
 logger.info("Server started");
-// Output: 2024-01-15T10:30:00.000Z [INFO] Server started
+// Output: 2026-12-18T05:54:13.209Z [INFO] Server started
 ```
+
+Structured output has no `timestamp` unless this is on. `FileTransport` JSON files are not affected: `JsonFormatter` writes a timestamp by default.
 
 #### `enableStructuredOutput?: boolean`
 
-Controls whether logs are formatted as structured JSON.
+Controls whether the console prints one JSON record per entry instead of the colored text line.
 
 - **Type**: `boolean | undefined`
-- **Default**: `false`
-- **Description**: When `true`, outputs logs in JSON format suitable for log aggregation systems
+- **Default**: `false` (CSR), `true` in production (SSR)
+- **Description**: When `true`, each entry is printed as a single-line JSON record, suitable for log aggregation systems
 
 ```typescript
 const logger = createPlip({ enableStructuredOutput: true });
 logger.info("User action", { userId: 123 });
-// Output: {"timestamp":"2024-01-15T10:30:00.000Z","level":"info","message":"User action {\n  \"userId\": 123\n}"}
+// Output: {"level":"info","message":"User action","userId":123}
 ```
+
+The record's keys are, in order: `timestamp` (only with `enableTimestamp`), `level`, `message` (the text arguments), `requestId` (only with `includeRequestId`), the fields, and `err`. Fields are the logger's context merged with every plain object passed to the call; later keys win. `Error` arguments are written to `err` as `{ name, message, stack }`. A field named like a core key gets a `_` prefix, so `{ level: "admin" }` is written as `"_level":"admin"`.
+
+```typescript
+const logger = createPlip({ enableStructuredOutput: true, enableTimestamp: true })
+  .withContext({ service: "checkout" });
+
+logger.error("payment failed", { orderId: 1234 }, new Error("card declined"));
+// {"timestamp":"2026-12-18T05:50:35.631Z","level":"error","message":"payment failed","service":"checkout","orderId":1234,"err":{"name":"Error","message":"card declined","stack":"Error: card declined\n    at …"}}
+```
+
+`JsonFormatter`, `FileTransport` (json), `RemoteTransport` and `BrowserTransport` write the same record; see [Formatters](/api/transports#formatters).
 
 #### `includeRequestId?: boolean`
 
@@ -151,7 +165,7 @@ Controls whether request IDs are included on log entries.
 - **Default**: `false` (CSR), `true` (SSR)
 - **Description**: When `true`, every entry carries a `requestId` for correlation
 
-The id is resolved as follows: a `requestId` in the logger's context always wins, so you can correlate a real request by attaching it yourself. If the context has no `requestId`, Plip generates one **per logger instance** — using `crypto.randomUUID()` where available — and reuses it for every entry from that logger.
+In structured output it is written as the `requestId` key, right after `message`. The id is resolved as follows: a `requestId` in the logger's context always wins, so you can correlate a real request by attaching it yourself. If the context has no `requestId`, Plip generates one **per logger instance** — using `crypto.randomUUID()` where available — and reuses it for every entry from that logger.
 
 ```typescript
 const logger = createPlip({ includeRequestId: true });
@@ -166,17 +180,19 @@ requestLogger.info("Handling request"); // Uses the id from context
 
 #### `includeContext?: boolean`
 
-Controls whether context data is included by default.
+Controls whether the logger's context (from `withContext()` or `child()`) is added to entries.
 
 - **Type**: `boolean | undefined`
 - **Default**: `true`
-- **Description**: When `true`, includes contextual information in log entries
+- **Description**: When `true`, the context is merged into each entry's `fields` and shown in the console line. When `false`, only the objects passed to the call are used.
 
 ```typescript
 const logger = createPlip({ includeContext: true });
 logger.withContext({ userId: 123 }).info("User logged in");
 // Context is automatically included in all subsequent logs
 ```
+
+A `requestId` in the context is still used for `includeRequestId` when this is `false`.
 
 **Color Scheme**:
 - `verbose`: Gray
