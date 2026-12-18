@@ -38,9 +38,30 @@ const BENCH = [
       { name: 'log4js', ops: 353_000 },
     ],
   },
+  {
+    title: 'Child logger',
+    rows: [
+      { name: 'plip 3.0', ops: 814_000, me: true },
+      { name: 'pino', ops: 562_000 },
+      { name: 'consola', ops: 558_000 },
+      { name: 'bunyan', ops: 435_000 },
+      { name: 'tslog', ops: 370_000 },
+    ],
+  },
+  {
+    title: 'Filtered out (below the level)',
+    rows: [
+      { name: 'plip 3.0', ops: 48_300_000, me: true },
+      { name: 'bunyan', ops: 40_100_000 },
+      { name: 'pino', ops: 39_500_000 },
+      { name: 'loglevel', ops: 37_900_000 },
+      { name: 'tslog', ops: 29_900_000 },
+    ],
+  },
 ]
-const BENCH_MAX = 1_140_000
-const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1e3)}k`)
+const groupMax = (rows: { ops: number }[]) => Math.max(...rows.map((r) => r.ops))
+const fmt = (n: number) =>
+  n >= 1e7 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1e3)}k`
 
 const NEXT = [
   { title: 'Getting started', body: 'Install, create a logger, write the first line.', link: '/guide/' },
@@ -199,7 +220,7 @@ t.end()</code></pre>
     <section class="sec row">
       <div class="head">
         <h2>Fast enough to leave on.</h2>
-        <p>Log lines per second. Higher is better.</p>
+        <p>Log lines per second. Higher is better. Each chart has its own scale.</p>
         <p class="note">
           Measured on one machine: Node, output to /dev/null, 200,000 calls after a 20,000-call warmup, median of five runs,
           each logger in a fresh process.
@@ -211,7 +232,7 @@ t.end()</code></pre>
           <ul class="bars">
             <li v-for="r in g.rows" :key="r.name" :class="{ me: r.me }">
               <span class="bar-name">{{ r.name }}</span>
-              <span class="bar-track"><span class="bar" :style="{ width: `${(r.ops / BENCH_MAX) * 100}%` }" /></span>
+              <span class="bar-track"><span class="bar" :style="{ width: `${(r.ops / groupMax(g.rows)) * 100}%` }" /></span>
               <span class="bar-val">{{ fmt(r.ops) }}</span>
             </li>
           </ul>
@@ -685,7 +706,8 @@ pre {
 
 .bench {
   display: grid;
-  gap: 40px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 48px clamp(24px, 3vw, 48px);
   min-width: 0;
 }
 
@@ -708,9 +730,9 @@ pre {
 
 .bars li {
   display: grid;
-  grid-template-columns: 88px 1fr 60px;
+  grid-template-columns: 72px 1fr 52px;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   font-size: 14px;
   color: var(--p-muted);
 }
@@ -805,6 +827,9 @@ pre {
 }
 
 @media (max-width: 860px) {
+  .bench {
+    grid-template-columns: 1fr;
+  }
   .hero,
   .close {
     grid-template-columns: 1fr;
