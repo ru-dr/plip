@@ -25,7 +25,8 @@ export interface FileTransportConfig extends TransportConfig {
   /** Rotated files to keep. */
   maxFiles?: number;
   format?: 'json' | 'text';
-  datePattern?: string;
+  /** Entries waiting for a write before new ones are dropped. Defaults to 10000. */
+  maxQueueSize?: number;
 }
 
 export interface RemoteTransportConfig extends TransportConfig {

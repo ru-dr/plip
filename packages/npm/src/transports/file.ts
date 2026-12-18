@@ -8,11 +8,14 @@ type FsModule = typeof import('fs');
 type PathModule = typeof import('path');
 
 const DEFAULT_MAX_FILES = 5;
+const DEFAULT_MAX_QUEUE_SIZE = 10_000;
 
 /** Appends entries to a file as JSON or plain text, with optional size-based rotation. Node and Bun only. */
 export class FileTransport extends BaseTransport<FileTransportConfig> {
   private readonly formatter: JsonFormatter | TextFormatter;
   private queue: string[] = [];
+  /** Entries dropped on a full queue since the last report. */
+  private dropped = 0;
   private pending: Promise<void> = Promise.resolve();
   /** Drain shared by every entry queued since the last one started. */
   private scheduled: Promise<void> | null = null;
@@ -27,13 +30,17 @@ export class FileTransport extends BaseTransport<FileTransportConfig> {
     this.formatter = config.format === 'json' ? new JsonFormatter() : new TextFormatter();
   }
 
-
   /**
    * Entries logged in the same tick share one write and one promise. The
-   * returned promise resolves once the entry is in the file.
+   * returned promise resolves once the entry is in the file, or with the
+   * pending write when the queue is full and the entry is dropped.
    */
   log(entry: FormattedLogEntry): Promise<void> {
-    this.queue.push(this.formatter.format(entry) + '\n');
+    if (this.queue.length < (this.config.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE)) {
+      this.queue.push(this.formatter.format(entry) + '\n');
+    } else {
+      this.dropped++;
+    }
     return this.scheduled ??= this.scheduleDrain();
   }
 
@@ -71,6 +78,11 @@ export class FileTransport extends BaseTransport<FileTransportConfig> {
       this.rotateIfNeeded(data);
     } catch (error) {
       this.reportError(error);
+      return;
+    }
+    if (this.dropped > 0) {
+      this.reportError(new Error(`FileTransport dropped ${this.dropped} entries: write queue full`));
+      this.dropped = 0;
     }
   }
 

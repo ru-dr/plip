@@ -149,4 +149,78 @@ describe('FileTransport', () => {
 
     expect(errors).toHaveLength(1);
   });
+
+  test('drops entries past maxQueueSize and reports each burst once after the next write', async () => {
+    const errors: unknown[] = [];
+    const transport = new FileTransport({
+      name: 'file',
+      filename,
+      format: 'text',
+      maxQueueSize: 3,
+      onError: (error, name) => errors.push([name, (error as Error).message]),
+    });
+    const lines = (): string[] => readFileSync(filename, 'utf8').trim().split('\n');
+    const burst = (prefix: string): void => {
+      for (let i = 0; i < 5; i++) void transport.log(entry(`${prefix}-${i}`));
+    };
+
+    burst('a');
+    await transport.flush();
+    expect(lines().map(line => line.split(' ').pop())).toEqual(['a-0', 'a-1', 'a-2']);
+    expect(errors).toEqual([['file', 'FileTransport dropped 2 entries: write queue full']]);
+
+    await transport.log(entry('recovered'));
+    expect(lines()).toHaveLength(4);
+    expect(errors).toHaveLength(1);
+
+    burst('b');
+    await transport.flush();
+    expect(lines()).toHaveLength(7);
+    expect(errors).toEqual([
+      ['file', 'FileTransport dropped 2 entries: write queue full'],
+      ['file', 'FileTransport dropped 2 entries: write queue full'],
+    ]);
+  });
+
+  test('keeps the drop count until a write succeeds', async () => {
+    const errors: string[] = [];
+    const transport = new FileTransport({
+      name: 'file',
+      filename: dir,
+      format: 'text',
+      maxQueueSize: 1,
+      onError: error => errors.push((error as Error).message),
+    });
+
+    void transport.log(entry('doomed'));
+    await transport.log(entry('dropped'));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).not.toContain('dropped 1');
+
+    transport.configure({ filename });
+    await transport.log(entry('written'));
+    expect(errors[1]).toBe('FileTransport dropped 1 entries: write queue full');
+  });
+
+  test('defaults maxQueueSize to 10000', async () => {
+    const errors: string[] = [];
+    const transport = new FileTransport({
+      name: 'file',
+      filename,
+      format: 'text',
+      onError: error => errors.push((error as Error).message),
+    });
+
+    for (let i = 0; i < 10_001; i++) void transport.log(entry(`e${i}`));
+    await transport.flush();
+
+    expect(readFileSync(filename, 'utf8').trim().split('\n')).toHaveLength(10_000);
+    expect(errors).toEqual(['FileTransport dropped 1 entries: write queue full']);
+  });
+
+  test('datePattern is no longer part of the config type', () => {
+    // @ts-expect-error removed in 3.0.0; it was never used.
+    const transport = new FileTransport({ name: 'file', filename, datePattern: 'YYYY-MM-DD' });
+    expect(transport.name).toBe('file');
+  });
 });
