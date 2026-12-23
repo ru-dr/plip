@@ -10,7 +10,7 @@ plip is measured against pino and winston, the two most used Node.js loggers, an
 - **Microbenchmark.** One logger, one loop, as many lines as it can write to a file on disk.
 - **Checkout service.** The same small HTTP service written in each language, load-tested with logging off and then with every request logged.
 
-Every logger writes JSON lines to a file, the way a container runtime or systemd collects a service's logs. The code, the setup script and the raw `results.json` files are in [`benchmarks/`](https://github.com/ru-dr/plip/tree/main/benchmarks) on GitHub, along with the full methodology.
+Every logger writes JSON lines to a file, the way a container runtime or systemd collects a service's logs. The code, the setup script and the raw `results.json` files are in [`benchmarks/`](https://github.com/ru-dr/plip/tree/main/benchmarks) on GitHub, along with the full methodology. The machine and settings are under [Test environment](#test-environment).
 
 "plip, buffered" is plip with [`bufferOutput: true`](/api/configuration#bufferoutput-boolean-number). Lines are collected and written once per event-loop turn. "pino, buffered" is pino with `pino.destination({ minLength: 8192 })`.
 
@@ -22,6 +22,32 @@ Every logger writes JSON lines to a file, the way a container runtime or systemd
 - **plip uses about half the memory of pino in the microbenchmark.** Its peak RSS stays at 69–71 MB, against 136–177 MB for pino and 271–513 MB for winston. Inside a real service the difference mostly disappears, because Node.js itself is most of the memory.
 - **A call below the level costs plip about 1.7 ns.** pino costs 1.0 ns and winston 1.18 µs.
 - **winston and the Python loggers are the slowest group.** winston keeps 58% of the service's throughput. loguru keeps 32%.
+
+## Test environment
+
+All numbers come from one run on 2026-12-23, on one machine.
+
+| | Details |
+|---|---|
+| Machine | Laptop, AMD Ryzen AI 9 HX 370 (12 cores, 24 threads, up to 5.16 GHz), 15 GB RAM |
+| Storage | NVMe SSD, btrfs. Every log is written to a real file, not `/dev/null` |
+| OS | Fedora 45, Linux 7.3.8 |
+| CPU power | `amd-pstate-epp` driver, `powersave` governor, boost on, balanced platform profile. Not tuned for benchmarking, so compare loggers with each other, not with other machines |
+| Runtimes | Node.js 22.23.4, Go 1.27.4, Rust 1.100.0, OpenJDK 25.0.5.1, Python 3.15.2 |
+| Loggers | pino 10.4.0, winston 3.19.0, zap 1.28.0, zerolog 1.35.1, slog (stdlib), tracing 0.1.45, Logback 1.5.32, Log4j2 2.26.1, logging (stdlib) with python-json-logger 4.2.0, structlog 26.1.0, loguru 0.8.0. plip is the 3.0.1 source |
+
+### Microbenchmark method
+
+- Each logger runs in a fresh process, in round-robin order with the others. The result is the median of 5 runs.
+- 200,000 timed calls after 50,000 warmup calls (100,000 after 20,000 for errors, 5,000,000 after 500,000 below the level).
+- The timer includes the final flush. The runner counts the lines in the output file, and a run that wrote fewer lines than calls fails.
+- CPU time is user + system time of the whole process over the timed loop. Peak memory is the process's maximum RSS, from GNU `time`.
+
+### Checkout service method
+
+- Servers: Node.js `http`, Go `net/http`, Rust axum, Java `HttpServer` on virtual threads, Python Starlette on uvicorn.
+- Each server is pinned to one CPU core with `taskset`, like a one-vCPU container. bombardier runs on 8 other cores with 64 keep-alive connections.
+- 10 seconds of warmup, then 15 seconds measured. The result is the median of 3 runs, each in a fresh server process. Peak memory is the server's `VmHWM`.
 
 ## Features
 
