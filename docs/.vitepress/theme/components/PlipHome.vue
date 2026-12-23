@@ -60,7 +60,7 @@ const BENCH = [
   },
 ]
 const STATS = [
-  { value: '2.8×', label: "pino's lines a second, with buffered output" },
+  { value: '2.8×', label: 'faster than pino, with buffered output' },
   { value: '60%', label: 'less memory than pino' },
   { value: '0', label: 'runtime dependencies' },
 ]
@@ -340,31 +340,28 @@ t.end()</code></pre>
 }
 
 .stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   border-top: 1px solid var(--p-line);
 }
 .stat {
-  padding: 16px 16px 0 0;
-}
-.stat + .stat {
-  padding-left: 16px;
-  border-left: 1px solid var(--p-line);
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: baseline;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--p-line);
 }
 .stat dt {
-  font-size: 30px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1;
   color: var(--p-ink);
   font-variant-numeric: tabular-nums;
 }
 .stat dd {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.4;
+  margin: 0;
+  font-size: 14.5px;
   color: var(--p-muted);
 }
 
