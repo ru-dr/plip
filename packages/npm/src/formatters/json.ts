@@ -1,5 +1,6 @@
 import type { FormattedLogEntry } from '../types/config.js';
 import { formatJsonLine, toJsonRecord, type JsonRecordOptions } from './record.js';
+import { safeStringify } from '../utils/safe-json.js';
 
 export interface JsonFormatterOptions {
   includeTimestamp?: boolean;
@@ -29,7 +30,7 @@ export class JsonFormatter {
 
   format(entry: FormattedLogEntry): string {
     return this.pretty
-      ? JSON.stringify(toJsonRecord(entry, this.record), null, 2)
+      ? safeStringify(toJsonRecord(entry, this.record), 2) ?? '{}'
       : formatJsonLine(entry, this.record);
   }
 }

@@ -1,5 +1,3 @@
-// tests/regressions.test.ts
-
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { createPlip } from '../src/core/index.js';
 import { FileTransport } from '../src/transports/file.js';

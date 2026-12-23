@@ -54,12 +54,10 @@ export function getAutoConfig(): ResolvedPlipConfig {
   return isNode() && !isBrowser() ? ssrConfig : csrConfig;
 }
 
-/** SSR preset with `overrides` applied. */
 export function createSSRConfig(overrides: Partial<PlipConfig> = {}): ResolvedPlipConfig {
   return { ...ssrConfig, ...overrides };
 }
 
-/** CSR preset with `overrides` applied. */
 export function createCSRConfig(overrides: Partial<PlipConfig> = {}): ResolvedPlipConfig {
   return { ...csrConfig, ...overrides };
 }

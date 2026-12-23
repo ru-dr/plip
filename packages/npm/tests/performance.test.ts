@@ -1,5 +1,3 @@
-// tests/performance.test.ts
-
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { loggerFactory } from '../src/core/factory.js';
 import { Timer, MemoryUsage, MetricsCollector } from '../src/utils/performance.js';
@@ -35,7 +33,6 @@ describe('Performance Tests', () => {
       timer1.start();
       timer2.start();
       
-      // Simulate different durations
       const elapsed1 = timer1.end();
       const elapsed2 = timer2.end();
       
@@ -164,14 +161,12 @@ describe('Performance Tests', () => {
       const endTime = performance.now();
       const duration = endTime - startTime;
       
-      // Should handle complex objects without significant performance degradation
       expect(duration).toBeLessThan(1000); // Should complete within 1 second
     });
 
     test('should handle multiple transports without significant overhead', async () => {
       const logger = loggerFactory.create({ silent: true });
       
-      // Add multiple silent transports
       for (let i = 0; i < 5; i++) {
         logger.addTransport({
           name: `transport-${i}`,
@@ -190,7 +185,6 @@ describe('Performance Tests', () => {
       const endTime = performance.now();
       const duration = endTime - startTime;
       
-      // Should handle multiple transports efficiently
       expect(duration).toBeLessThan(2000); // Should complete within 2 seconds
     });
   });
@@ -203,7 +197,6 @@ describe('Performance Tests', () => {
       expect(timer.label).toBe('integration-test');
       expect(typeof timer.end).toBe('function');
       
-      // Timer should be able to end and log
       const logs: string[] = [];
       console.log = (...args: any[]) => {
         logs.push(args.join(' '));

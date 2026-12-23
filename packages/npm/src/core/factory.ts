@@ -29,7 +29,7 @@ export class PlipLoggerFactory implements LoggerFactory {
 
     // No `level`/`silent` on the console transport: the logger gates those, and a
     // snapshot here would desync from levels()/silent() on derived loggers.
-    return new PlipLogger(resolved, theme, {}, [new ConsoleTransport({ name: 'console' })]);
+    return new PlipLogger(resolved, theme, {}, [new ConsoleTransport({ name: 'console', buffer: resolved.bufferOutput })]);
   }
 
   createSSRLogger(overrides: Partial<PlipConfig> = {}): Logger {

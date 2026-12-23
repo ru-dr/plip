@@ -23,7 +23,6 @@ export function levelsAtOrAbove(minLevel: LogLevel): LogLevel[] {
     .sort((a, b) => LOG_LEVEL_SEVERITY[a] - LOG_LEVEL_SEVERITY[b]);
 }
 
-/** Reports whether `level` is at or above `minLevel` in severity. */
 export function meetsMinLevel(level: LogLevel, minLevel: LogLevel): boolean {
   return LOG_LEVEL_SEVERITY[level] >= LOG_LEVEL_SEVERITY[minLevel];
 }

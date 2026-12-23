@@ -2,6 +2,7 @@ import type { BrowserTransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry } from '../types/config.js';
 import { BaseTransport } from '../core/transport.js';
 import { toJsonRecord, type SerializedLogEntry } from '../formatters/record.js';
+import { safeStringify } from '../utils/safe-json.js';
 
 const DEFAULT_STORAGE_KEY = 'plip-logs';
 const DEFAULT_MAX_STORAGE_SIZE = 1024 * 1024;
@@ -74,7 +75,7 @@ export class BrowserTransport extends BaseTransport<BrowserTransportConfig> {
 
     try {
       const parts = this.loadParts(storage, key);
-      const part = JSON.stringify(toJsonRecord(entry));
+      const part = safeStringify(toJsonRecord(entry)) ?? '{}';
       parts.push(part);
       this.partsLength += part.length + 1;
 
@@ -98,7 +99,7 @@ export class BrowserTransport extends BaseTransport<BrowserTransportConfig> {
     if (this.parts && this.partsKey === key) return this.parts;
     const existing = storage.getItem(key);
     const logs: SerializedLogEntry[] = existing ? JSON.parse(existing) : [];
-    this.parts = logs.map(log => JSON.stringify(log));
+    this.parts = logs.map(log => safeStringify(log) ?? '{}');
     this.partsLength = this.parts.reduce((sum, part) => sum + part.length + 1, 0);
     this.partsKey = key;
     return this.parts;

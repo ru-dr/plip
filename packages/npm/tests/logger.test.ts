@@ -1,10 +1,8 @@
-// tests/logger.test.ts
 import { test, expect, describe, beforeEach, afterEach } from "bun:test";
 import { plip, createPlip } from '../src/core/index.js';
 import { colors, hasColors } from "../src/utils/colors.js";
 import type { Logger } from "../src/types/logger.js";
 
-// Mock console.log to capture output
 let consoleLogs: string[] = [];
 const originalLog = console.log;
 const originalWarn = console.warn;
@@ -177,7 +175,6 @@ describe("plip logger", () => {
     process.env.NODE_ENV = originalEnv;
   });
   test("default plip instance works", () => {
-    // Reset NODE_ENV to ensure plip works
     const originalEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "development";
     

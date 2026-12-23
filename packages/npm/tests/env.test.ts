@@ -1,4 +1,3 @@
-// tests/env.test.ts
 import { test, expect, describe } from "bun:test";
 import { isNode, isBrowser, isDeno, getRuntimeEnvironment, isDevelopment, isProduction, supportsColor } from "../src/utils/env.js";
 
@@ -22,22 +21,19 @@ describe("Environment Detection", () => {
   test("isDevelopment and isProduction should work correctly", () => {
     const originalEnv = process.env.NODE_ENV;
     
-    // Test development
     process.env.NODE_ENV = "development";
     expect(isDevelopment()).toBe(true);
     expect(isProduction()).toBe(false);
     
-    // Test production
     process.env.NODE_ENV = "production";
     expect(isDevelopment()).toBe(false);
     expect(isProduction()).toBe(true);
     
-    // Test undefined (should default to development)
+    // Unset means development.
     delete process.env.NODE_ENV;
     expect(isDevelopment()).toBe(true);
     expect(isProduction()).toBe(false);
     
-    // Restore original
     process.env.NODE_ENV = originalEnv;
   });
 

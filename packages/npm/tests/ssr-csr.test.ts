@@ -1,4 +1,3 @@
-// tests/ssr-csr.test.ts
 import { test, expect, describe } from "bun:test";
 import {
   createSSRLogger,
@@ -51,7 +50,6 @@ import {
     expect(typeof config.enableSyntaxHighlighting).toBe("boolean");
   });
   test("SSR logger should produce clean output suitable for servers", () => {
-    // Mock console.log to capture output
     const logs: string[] = [];
     const originalLog = console.log;
     console.log = (...args: any[]) => {
@@ -65,11 +63,9 @@ import {
     expect(logs[0]).toContain("[INFO]");
     expect(logs[0]).toContain("Test message");
     
-    // Restore console
     console.log = originalLog;
   });
   test("CSR logger should produce rich output", () => {
-    // Mock console.log to capture output
     const logs: string[] = [];
     const originalLog = console.log;
     console.log = (...args: any[]) => {
@@ -83,12 +79,10 @@ import {
     expect(logs[0]).toContain("[INFO]");
     expect(logs[0]).toContain("Test message");
     
-    // Restore console
     console.log = originalLog;
   });
 
   test("SSR and CSR should have different default behaviors", () => {
-    // Mock console.log to capture output
     const logs: string[] = [];
     const originalLog = console.log;
     console.log = (...args: any[]) => {
@@ -97,7 +91,6 @@ import {
 
     const testObj = { userId: 123, name: "test" };
     
-    // SSR optimized for servers, CSR optimized for browsers
     const ssrLogger = createSSRLogger();
     const csrLogger = createCSRLogger();
     
@@ -106,11 +99,9 @@ import {
     
     expect(logs.length).toBe(2);
     
-    // Both should contain the object data
     expect(logs[0]).toContain("userId");
     expect(logs[1]).toContain("userId");
     
-    // Restore console
     console.log = originalLog;
   });
 });

@@ -6,6 +6,7 @@ import { meetsMinLevel } from './levels.js';
 import { highlightStringifiedJson } from '../utils/colors.js';
 import { isDevelopment } from '../utils/env.js';
 import { toIsoString } from '../utils/time.js';
+import { safeStringify } from '../utils/safe-json.js';
 import { encodeFields, jsonLine, type JsonRecordOptions } from '../formatters/record.js';
 
 type LevelMethod = (...args: any[]) => Promise<void>;
@@ -26,7 +27,7 @@ function stringifyArg(arg: unknown): string {
   if (typeof arg === 'string') return arg;
   if (arg instanceof Error) return arg.stack || `${arg.name}: ${arg.message}`;
   // JSON.stringify returns undefined for undefined, functions and symbols.
-  return JSON.stringify(arg, null, 2) ?? '';
+  return safeStringify(arg, 2) ?? '';
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -38,13 +39,43 @@ function messagePart(arg: unknown): string {
   if (arg === null || typeof arg !== 'object') {
     return arg === undefined || typeof arg === 'function' || typeof arg === 'symbol' ? '' : String(arg);
   }
-  return JSON.stringify(arg) ?? '';
+  return safeStringify(arg) ?? '';
 }
 
-function serializeError(error: Error): SerializedError {
+/** Causes deeper than this are written as their message only. */
+const MAX_CAUSE_DEPTH = 8;
+
+/**
+ * `name`, `message` and `stack`, then the error's own enumerable properties
+ * (`code`, `statusCode`, ...), then `cause`, serialized the same way when it is
+ * an Error.
+ */
+function serializeError(error: Error, depth = 0): SerializedError {
   const serialized: SerializedError = { name: error.name, message: error.message };
   if (error.stack) serialized.stack = error.stack;
+  // for-in, not Object.keys: no array allocated on the hot path.
+  for (const key in error) {
+    if (key !== 'name' && key !== 'message' && key !== 'stack' && key !== 'cause' && Object.hasOwn(error, key)) {
+      serialized[key] = (error as unknown as Record<string, unknown>)[key];
+    }
+  }
+  const { cause } = error as { cause?: unknown };
+  if (cause !== undefined) {
+    serialized.cause = !(cause instanceof Error)
+      ? cause
+      : depth < MAX_CAUSE_DEPTH
+        ? serializeError(cause, depth + 1)
+        : { name: cause.name, message: cause.message };
+  }
   return serialized;
+}
+
+/**
+ * Enabled levels, resolved on the first call. Child loggers share their
+ * parent's cache (same config); `configure()` starts a new one.
+ */
+interface LevelCache {
+  enabled?: Partial<Record<LogLevel, boolean>>;
 }
 
 function hasKeys(object: Record<string, unknown>): boolean {
@@ -59,20 +90,22 @@ export class PlipLogger implements Logger {
   private readonly hasContext: boolean;
   private readonly transportManager: TransportManager;
   private requestId: string | undefined;
-  // Config and context are fixed per instance, so these are computed on first use and kept.
-  private enabled: Partial<Record<LogLevel, boolean>> | undefined;
+  private readonly levelCache: LevelCache;
+  // Context is fixed per instance, so its encoding is computed on first use and kept.
   private contextJson: string | undefined;
 
   constructor(
     config: ResolvedPlipConfig,
     theme: PlipTheme,
     context: Record<string, any> = {},
-    transports: Transport[] | TransportManager = []
+    transports: Transport[] | TransportManager = [],
+    levelCache: LevelCache = {}
   ) {
     this.config = config;
     this.theme = theme;
     this.context = context;
-    this.hasContext = Object.keys(context).length > 0;
+    this.hasContext = hasKeys(context);
+    this.levelCache = levelCache;
 
     // Derived loggers share the parent's manager so a logger family has one transport set.
     if (transports instanceof TransportManager) {
@@ -97,7 +130,7 @@ export class PlipLogger implements Logger {
   }
 
   private shouldLog(level: LogLevel): boolean {
-    return (this.enabled ??= this.resolveEnabled())[level] === true;
+    return (this.levelCache.enabled ??= this.resolveEnabled())[level] === true;
   }
 
   /** NODE_ENV is read here, on the first call, not on every call. */
@@ -179,14 +212,14 @@ export class PlipLogger implements Logger {
     entry.err = err;
   }
 
-  /** The 2.x console look, rendered from the arguments with context folded in. */
+  /** The human-readable console line, with context folded into the arguments. */
   private formatText(entry: FormattedLogEntry, args: any[]): string {
     const { enableSyntaxHighlighting, enableColors } = this.config;
     const text = enableSyntaxHighlighting && enableColors ? this.joinArgsHighlighted(args) : this.joinArgs(args);
     return this.formatMessage(entry.level, text, entry.timestamp);
   }
 
-  /** Folds context into a trailing plain object, the way the console has always shown it. */
+  /** Merges context into a trailing plain object, or appends it as one. */
   private mergeContext(args: any[]): any[] {
     const last = args.length - 1;
     if (!isPlainObject(args[last])) return [...args, this.context];
@@ -272,7 +305,7 @@ export class PlipLogger implements Logger {
   }
 
   withContext(context: Record<string, any>): Logger {
-    return new PlipLogger(this.config, this.theme, { ...this.context, ...context }, this.transportManager);
+    return new PlipLogger(this.config, this.theme, { ...this.context, ...context }, this.transportManager, this.levelCache);
   }
 
   child(context: Record<string, any>): Logger {

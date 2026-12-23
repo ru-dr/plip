@@ -19,7 +19,6 @@ function errorWithStack(message: string, stack?: string): Error {
 
 describe('entry model', () => {
   test('strings and scalars join into message with one space', () => {
-    // Structured mode: the text console still renders bigint through JSON.stringify, which throws.
     const { logger, entries } = capture({ enableStructuredOutput: true });
     logger.info('a', 1, true, 10n, null, undefined, 'b');
 

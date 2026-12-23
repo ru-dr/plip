@@ -1,5 +1,3 @@
-// tests/formatter.test.ts
-
 import { describe, test, expect } from 'bun:test';
 import { JsonFormatter, TextFormatter } from '../src/formatters/index.js';
 import type { FormattedLogEntry, LogLevel } from '../src/types/config.js';
@@ -73,7 +71,6 @@ describe('Formatters', () => {
       const formatter = new TextFormatter({ timestampFormat: 'time' });
       const result = formatter.format(mockEntry);
       
-      // Should contain time format (not full ISO)
       expect(result).not.toContain('2024-01-01T10:00:00.000Z');
       expect(result).toContain('[INFO   ]');
     });

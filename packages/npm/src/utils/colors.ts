@@ -1,4 +1,5 @@
 import type { ColorFn } from '../types/config.js';
+import { safeStringify } from './safe-json.js';
 
 const FG_CODES = {
   black: 30,
@@ -223,7 +224,7 @@ export function highlightStringifiedJson(json: string): string {
 export function formatObject(obj: unknown, enableColors: boolean = true): string {
   if (typeof obj === 'string') return obj;
 
-  const json = JSON.stringify(obj, null, 2);
+  const json = safeStringify(obj, 2) as string;
   if (!enableColors) return json;
 
   // JSON.stringify returns undefined for functions, symbols and undefined.

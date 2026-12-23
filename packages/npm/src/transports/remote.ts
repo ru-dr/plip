@@ -2,6 +2,7 @@ import type { RemoteTransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry } from '../types/config.js';
 import { BaseTransport } from '../core/transport.js';
 import { toJsonRecord, type SerializedLogEntry } from '../formatters/record.js';
+import { safeStringify } from '../utils/safe-json.js';
 
 const DEFAULT_BATCH_SIZE = 10;
 const DEFAULT_FLUSH_INTERVAL = 5000;
@@ -89,7 +90,7 @@ export class RemoteTransport extends BaseTransport<RemoteTransportConfig> {
       const response = await fetch(url, {
         method: 'POST',
         headers: this.buildHeaders(),
-        body: JSON.stringify({ logs, timestamp: Date.now() }),
+        body: safeStringify({ logs, timestamp: Date.now() }),
         signal: controller?.signal,
       });
       if (!response.ok) {

@@ -56,4 +56,11 @@ export interface ConsoleTransportConfig extends TransportConfig {
    * use the console. Defaults to true.
    */
   useStdout?: boolean;
+  /**
+   * Write once per event-loop turn (or once this many characters wait) instead
+   * of once per line. `true` means 16 KiB. Pending lines are written on exit and
+   * after an uncaught exception, but lost if the process is killed. Node and
+   * Bun only. Off by default.
+   */
+  buffer?: boolean | number;
 }

@@ -26,19 +26,28 @@ export interface PlipConfig {
   includeRequestId?: boolean;
   includeContext?: boolean;
   onError?: LogErrorHandler;
+  /**
+   * Buffers the default console output. `true` means 16 KiB; a number sets the
+   * size in characters. Off by default. See `ConsoleTransportConfig.buffer`.
+   */
+  bufferOutput?: boolean | number;
 }
 
 /**
- * A config with every presentation option resolved. `minLevel` and `onError`
- * stay optional because "unset" is meaningful for both.
+ * A config with every presentation option resolved. `minLevel`, `onError` and
+ * `bufferOutput` stay optional because "unset" is meaningful for them.
  */
 export type ResolvedPlipConfig =
-  Required<Omit<PlipConfig, 'minLevel' | 'onError'>> & Pick<PlipConfig, 'minLevel' | 'onError'>;
+  Required<Omit<PlipConfig, 'minLevel' | 'onError' | 'bufferOutput'>> & Pick<PlipConfig, 'minLevel' | 'onError' | 'bufferOutput'>;
 
 export interface SerializedError {
   name: string;
   message: string;
   stack?: string;
+  /** `error.cause`: a serialized error when the cause is an Error, otherwise the value as is. */
+  cause?: unknown;
+  /** The error's own enumerable properties, such as `code` or `statusCode`. */
+  [property: string]: unknown;
 }
 
 /**

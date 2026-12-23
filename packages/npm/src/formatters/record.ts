@@ -1,5 +1,6 @@
 import type { LogEntry, LogLevel, SerializedError } from '../types/config.js';
 import { toIsoString } from '../utils/time.js';
+import { safeStringify } from '../utils/safe-json.js';
 
 /**
  * The JSON form of a log entry, shared by structured console output,
@@ -54,7 +55,9 @@ function withoutReservedKeys(fields: Record<string, unknown>, requestId: string 
  */
 export function encodeFields(fields: Record<string, unknown> | undefined, requestId?: string): string {
   if (!fields) return '';
-  const json = JSON.stringify(withoutReservedKeys(fields, requestId));
+  const json = safeStringify(withoutReservedKeys(fields, requestId)) ?? '';
+  // Only a throwing toJSON on the fields object itself yields a non-object here.
+  if (json[0] !== '{') return json === '' ? '' : '"_fields":' + json;
   return json.length > 2 ? json.slice(1, -1) : '';
 }
 
@@ -93,6 +96,6 @@ export function jsonLine(entry: LogEntry, options: JsonRecordOptions, fieldsJson
   if (options.message !== false) line += ',"message":' + JSON.stringify(entry.message);
   if (options.requestId !== false && entry.requestId) line += ',"requestId":' + JSON.stringify(entry.requestId);
   if (fieldsJson) line += ',' + fieldsJson;
-  if (entry.err) line += ',"err":' + JSON.stringify(entry.err);
+  if (entry.err) line += ',"err":' + safeStringify(entry.err);
   return '{' + line.slice(1) + '}';
 }

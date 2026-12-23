@@ -1,5 +1,3 @@
-// tests/integration.test.ts
-
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { loggerFactory } from '../src/core/factory.js';
 import { ConsoleTransport, BrowserTransport } from '../src/transports/index.js';
@@ -57,7 +55,6 @@ describe('Integration Tests', () => {
     test('should log to multiple transports simultaneously', async () => {
       const logger = loggerFactory.create();
       
-      // Add additional transports
       const browserTransport = new BrowserTransport({ 
         name: 'browser',
         useLocalStorage: false 
@@ -67,14 +64,12 @@ describe('Integration Tests', () => {
       
       logger.info('Multi-transport message');
       
-      // Should have logged to both console (default) and browser transport
       expect(logs).toHaveLength(2); // Console + Browser transport
     });
 
     test('should handle transport-specific filtering', async () => {
       const logger = loggerFactory.create();
       
-      // Add transport that only logs errors
       const errorOnlyTransport = new ConsoleTransport({ 
         name: 'error-only',
         level: ['error'],
@@ -122,8 +117,6 @@ describe('Integration Tests', () => {
       expect(logs[0]).toContain('[INFO]');
       expect(logs[0]).toContain('Message with potential request ID');
       
-      // The current implementation may or may not include request IDs in the output
-      // This test verifies the logger works with the includeRequestId setting
       expect(typeof logs[0]).toBe('string');
     });
   });
@@ -134,7 +127,6 @@ describe('Integration Tests', () => {
       
       const timer = logger.startTimer('test-operation');
       
-      // Simulate some work
       await new Promise(resolve => setTimeout(resolve, 10));
       
       timer.end('Operation completed');
@@ -173,7 +165,6 @@ describe('Integration Tests', () => {
         includeUserAgent: false 
       });
       
-      // Mock request object
       const mockRequest = {
         method: 'GET',
         url: 'https://example.com/api/test',

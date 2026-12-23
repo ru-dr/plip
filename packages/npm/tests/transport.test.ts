@@ -1,11 +1,8 @@
-// tests/transport.test.ts
-
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { ConsoleTransport, BrowserTransport } from '../src/transports/index.js';
 import { TransportManager, BaseTransport } from '../src/core/transport.js';
 import type { FormattedLogEntry, LogLevel } from '../src/types/config.js';
 
-// Mock transport for testing
 class MockTransport extends BaseTransport {
   public logs: FormattedLogEntry[] = [];
   
@@ -283,7 +280,6 @@ describe('Transport System', () => {
         useLocalStorage: false
       });
 
-      // Mock console.group methods
       let groupCalled = false;
       let groupEndCalled = false;
       const originalGroup = console.group;
@@ -297,7 +293,6 @@ describe('Transport System', () => {
       expect(groupCalled).toBe(true);
       expect(groupEndCalled).toBe(true);
       
-      // Restore
       console.group = originalGroup;
       console.groupEnd = originalGroupEnd;
     });

@@ -1,4 +1,3 @@
-// tests/colors.test.ts
 import { test, expect, describe } from "bun:test";
 import { colors, colorize, stripColors, red, green, yellow, hasColors, formatObject, highlightCode } from "../src/utils/colors.js";
 
