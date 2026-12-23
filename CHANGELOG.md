@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - 2026-12-23
+
+### Added
+- `bufferOutput` option for the default console output, and `buffer` on
+  `ConsoleTransport`. Lines are collected and written once per event-loop turn,
+  or sooner when the buffer reaches its size (`true` means 16 KiB, a number sets
+  the size in characters). Buffered output writes 2.5 to 5.5 times as many lines
+  a second. Lines still buffered are written on a normal exit, on `process.exit`
+  and after an uncaught exception, and `ConsoleTransport.flush()` writes them on
+  demand. A process killed by a signal loses them, so exit through
+  `process.exit` in signal handlers.
+- Benchmarks against pino, winston and loggers in Go, Rust, Java and Python, in
+  `benchmarks/` and on the docs site.
+
+### Fixed
+- A circular reference or a BigInt in a logged object or field no longer
+  throws. Circular references are written as `"[Circular]"` and BigInts as
+  strings. A value that still cannot be serialized is written as
+  `"[Unserializable: <reason>]"`. The fast path for ordinary values is
+  unchanged.
+- Errors keep their own enumerable properties (such as `code` or `statusCode`)
+  in `err`, and their `cause`, serialized recursively up to 8 levels deep.
+
+### Changed
+- Child loggers share their parent's level cache instead of resolving levels
+  again for every child.
+
 ## [3.0.0] - 2026-12-18
 
 Structured output becomes a flat, searchable JSON record, and the console sends
