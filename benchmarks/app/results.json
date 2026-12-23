@@ -1,0 +1,224 @@
+{
+  "date": "2026-12-23",
+  "duration_sec": 1453,
+  "runs": 3,
+  "load": {
+    "connections": 64,
+    "warmup_sec": 10,
+    "measure_sec": 15,
+    "server_cpus": "2",
+    "loadgen_cpus": "8-15",
+    "tool": "bombardier"
+  },
+  "results": [
+    {
+      "id": "node-none",
+      "language": "Node.js",
+      "logger": "none",
+      "rps": 82534.0452276591,
+      "spread_pct": 1.3024333780294322,
+      "p50_ms": 0.844,
+      "p99_ms": 1.213,
+      "peak_rss_mb": 124.39453125,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "plip",
+      "language": "Node.js",
+      "logger": "plip",
+      "rps": 57771.500117357915,
+      "spread_pct": 9.731298978237952,
+      "p50_ms": 1.065,
+      "p99_ms": 1.637,
+      "peak_rss_mb": 120.01171875,
+      "log_mb_per_run": 320.671124
+    },
+    {
+      "id": "pino",
+      "language": "Node.js",
+      "logger": "pino",
+      "rps": 60435.84267701684,
+      "spread_pct": 9.44068415456561,
+      "p50_ms": 1.016,
+      "p99_ms": 1.571,
+      "peak_rss_mb": 128.33984375,
+      "log_mb_per_run": 319.078822
+    },
+    {
+      "id": "winston",
+      "language": "Node.js",
+      "logger": "winston",
+      "rps": 47643.94947696264,
+      "spread_pct": 6.670351983431551,
+      "p50_ms": 1.287,
+      "p99_ms": 2.075,
+      "peak_rss_mb": 120.08984375,
+      "log_mb_per_run": 266.675369
+    },
+    {
+      "id": "plip-buffered",
+      "language": "Node.js",
+      "logger": "plip-buffered",
+      "rps": 68483.18839983123,
+      "spread_pct": 2.1337364496136755,
+      "p50_ms": 1.006,
+      "p99_ms": 1.442,
+      "peak_rss_mb": 121.57421875,
+      "log_mb_per_run": 386.56915
+    },
+    {
+      "id": "pino-buffered",
+      "language": "Node.js",
+      "logger": "pino-buffered",
+      "rps": 59702.618778007076,
+      "spread_pct": 2.290726355267548,
+      "p50_ms": 1.03,
+      "p99_ms": 1.57,
+      "peak_rss_mb": 123.296875,
+      "log_mb_per_run": 317.053751
+    },
+    {
+      "id": "go-none",
+      "language": "Go",
+      "logger": "none",
+      "rps": 108810.30345669657,
+      "spread_pct": 7.790897772576471,
+      "p50_ms": 0.57,
+      "p99_ms": 1.368,
+      "peak_rss_mb": 14.69140625,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "zap",
+      "language": "Go",
+      "logger": "zap",
+      "rps": 82821.3109794434,
+      "spread_pct": 17.603108297051186,
+      "p50_ms": 0.761,
+      "p99_ms": 1.782,
+      "peak_rss_mb": 14.8125,
+      "log_mb_per_run": 464.476401
+    },
+    {
+      "id": "zerolog",
+      "language": "Go",
+      "logger": "zerolog",
+      "rps": 87900.59297132849,
+      "spread_pct": 10.4625292014543,
+      "p50_ms": 0.716,
+      "p99_ms": 1.678,
+      "peak_rss_mb": 14.8828125,
+      "log_mb_per_run": 498.431931
+    },
+    {
+      "id": "slog",
+      "language": "Go",
+      "logger": "slog",
+      "rps": 76717.00945112621,
+      "spread_pct": 1.2498090782743416,
+      "p50_ms": 0.807,
+      "p99_ms": 1.997,
+      "peak_rss_mb": 15.75,
+      "log_mb_per_run": 426.643084
+    },
+    {
+      "id": "rust-none",
+      "language": "Rust",
+      "logger": "none",
+      "rps": 193710.8606097445,
+      "spread_pct": 1.1001121230688764,
+      "p50_ms": 0.333,
+      "p99_ms": 0.421,
+      "peak_rss_mb": 5.19140625,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "tracing",
+      "language": "Rust",
+      "logger": "tracing",
+      "rps": 114503.67761973327,
+      "spread_pct": 4.859316057130049,
+      "p50_ms": 0.53,
+      "p99_ms": 0.773,
+      "peak_rss_mb": 5.12109375,
+      "log_mb_per_run": 739.800915
+    },
+    {
+      "id": "java-none",
+      "language": "Java",
+      "logger": "none",
+      "rps": 75607.34760760657,
+      "spread_pct": 9.342958155695568,
+      "p50_ms": 0.809,
+      "p99_ms": 1.697,
+      "peak_rss_mb": 157.3515625,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "logback",
+      "language": "Java",
+      "logger": "logback",
+      "rps": 41237.20205068151,
+      "spread_pct": 7.74373685068969,
+      "p50_ms": 1.083,
+      "p99_ms": 5.015,
+      "peak_rss_mb": 3857.55078125,
+      "log_mb_per_run": 307.152174
+    },
+    {
+      "id": "log4j2",
+      "language": "Java",
+      "logger": "log4j2",
+      "rps": 44007.337240976245,
+      "spread_pct": 10.000285189375276,
+      "p50_ms": 1.395,
+      "p99_ms": 3.762,
+      "peak_rss_mb": 184.10546875,
+      "log_mb_per_run": 234.088093
+    },
+    {
+      "id": "python-none",
+      "language": "Python",
+      "logger": "none",
+      "rps": 38639.18752764517,
+      "spread_pct": 10.412061432358858,
+      "p50_ms": 1.565,
+      "p99_ms": 2.114,
+      "peak_rss_mb": 38.20703125,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "logging",
+      "language": "Python",
+      "logger": "logging",
+      "rps": 16770.81891894251,
+      "spread_pct": 12.721904190998426,
+      "p50_ms": 3.828,
+      "p99_ms": 4.573,
+      "peak_rss_mb": 39.16796875,
+      "log_mb_per_run": 107.338657
+    },
+    {
+      "id": "structlog",
+      "language": "Python",
+      "logger": "structlog",
+      "rps": 21959.57216276521,
+      "spread_pct": 9.313129177928083,
+      "p50_ms": 2.859,
+      "p99_ms": 3.705,
+      "peak_rss_mb": 39.9609375,
+      "log_mb_per_run": 134.741427
+    },
+    {
+      "id": "loguru",
+      "language": "Python",
+      "logger": "loguru",
+      "rps": 12507.773200653613,
+      "spread_pct": 3.6892009664949175,
+      "p50_ms": 5.057,
+      "p99_ms": 6.397,
+      "peak_rss_mb": 41.0234375,
+      "log_mb_per_run": 336.403622
+    }
+  ]
+}

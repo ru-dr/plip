@@ -21,6 +21,7 @@ const CORE_GUIDES: DefaultTheme.NavItemWithLink[] = [
 const ADVANCED_GUIDES: DefaultTheme.NavItemWithLink[] = [
   { text: 'Customization Guide', link: '/guide/customization-guide' },
   { text: 'Compatibility', link: '/guide/compatibility' },
+  { text: 'Benchmarks', link: '/guide/benchmarks' },
   { text: 'Migrating to 3.0', link: '/guide/migration-v3' }
 ]
 

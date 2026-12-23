@@ -1,0 +1,1 @@
+{"name":"plip-bench-node","private":true,"type":"module","dependencies":{"@ru-dr/plip":"file:../../packages/npm","pino":"10.4.0","plip300":"npm:@ru-dr/plip@3.0.0","winston":"3.19.0"}}

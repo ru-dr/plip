@@ -838,3 +838,21 @@ body {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Benchmark images ship in a light and a dark version; show the one matching the theme. */
+.bench-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 20px 0;
+}
+.dark .bench-img.light,
+html:not(.dark) .bench-img.dark {
+  display: none;
+}
+
+.bench-page .VPDoc .container,
+.bench-page .VPDoc .content,
+.bench-page .VPDoc .content-container {
+  max-width: 1040px !important;
+}

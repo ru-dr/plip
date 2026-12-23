@@ -1,0 +1,7 @@
+{
+  "timestamp": { "$resolver": "timestamp" },
+  "level": { "$resolver": "level", "field": "name" },
+  "message": { "$resolver": "message", "stringified": true },
+  "mdc": { "$resolver": "mdc", "flatten": true },
+  "error": { "$resolver": "exception", "field": "stackTrace", "stackTrace": { "stringified": true } }
+}

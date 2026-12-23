@@ -21,6 +21,7 @@ interface PlipConfig {
   includeRequestId?: boolean; // For request correlation in SSR
   includeContext?: boolean; // Whether to include context by default
   onError?: LogErrorHandler; // Called when a transport throws or rejects
+  bufferOutput?: boolean | number; // Write console lines once per event-loop turn
 }
 ```
 
@@ -287,6 +288,28 @@ logger.addTransport(new RemoteTransport({
 
 Keep the handler cheap and non-throwing, and never log back through the same logger — that risks an error loop.
 
+#### `bufferOutput?: boolean | number`
+
+Buffers the default console output.
+
+- **Type**: `boolean | number | undefined`
+- **Default**: unset (off): every line is written as soon as it is logged
+- **Description**: Collects lines and writes them to stdout and stderr once per event-loop turn, or as soon as the buffer holds this many characters. `true` means 16 KiB.
+
+One write per line is most of what a log line costs, so buffering is much faster under load. In the [benchmarks](/guide/benchmarks), buffered plip writes 2.5 to 5.5 times as many lines a second as unbuffered plip. An HTTP service that logs every request kept 83% of its no-logging throughput with buffering, against 70% without.
+
+```typescript
+const logger = createPlip({ enableStructuredOutput: true, bufferOutput: true });
+
+// Lines still in the buffer are written on a normal exit and after an uncaught
+// exception. A signal ends the process without that, so exit through it:
+process.on('SIGTERM', () => process.exit(0));
+```
+
+Lines still in the buffer are lost if the process is killed outright: SIGKILL, the out-of-memory killer, or a signal with no handler (Node exits on SIGTERM and SIGINT without running exit hooks). At most one event-loop turn's worth of lines is at risk. Leave buffering off when every line must survive a hard kill. `logger.flush()` writes the buffer immediately.
+
+Node.js and Bun only. In browsers, Deno and edge runtimes the console is used directly and this option has no effect. It also applies only to the console transport that `createPlip` adds. For a transport you create, use `ConsoleTransportConfig.buffer`.
+
 ## LogLevel Type
 
 Union type of the available log levels.
@@ -396,7 +419,7 @@ const DEFAULT_CONFIG: ResolvedPlipConfig = {
 };
 ```
 
-This object is exported as `defaultConfig`. `minLevel` and `onError` are absent because "unset" is meaningful for both: no threshold, and `console.error` reporting respectively. That is what `ResolvedPlipConfig` expresses — every presentation option resolved, those two still optional.
+This object is exported as `defaultConfig`. `minLevel`, `onError` and `bufferOutput` are absent because "unset" is meaningful for them: no threshold, `console.error` reporting and unbuffered output respectively. That is what `ResolvedPlipConfig` expresses — every presentation option resolved, those three still optional.
 
 ## Configuration Handling
 

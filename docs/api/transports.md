@@ -89,10 +89,13 @@ const consoleTransport = new ConsoleTransport({ name: 'console' });
 interface ConsoleTransportConfig extends TransportConfig {
   useColors?: boolean;           // Keep ANSI codes (default: true); set false to strip them before printing
   useStdout?: boolean;           // Write to process.stdout/stderr on Node and Bun (default: true); false always uses the console methods
+  buffer?: boolean | number;     // Write once per event-loop turn instead of once per line (default: off); true = 16 KiB
 }
 ```
 
 Set `useStdout: false` when something patches the console before Plip loads and must see every line.
+
+`buffer` collects lines and writes them together, once per event-loop turn or when the buffer reaches the given size in characters. It is much faster under load. Pending lines are written on a normal exit, after an uncaught exception and by `flush()`. They are lost if the process is killed outright. See [`bufferOutput`](/api/configuration#bufferoutput-boolean-number) for the details and the SIGTERM pattern.
 
 ## FileTransport
 

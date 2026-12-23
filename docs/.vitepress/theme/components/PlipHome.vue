@@ -17,51 +17,56 @@ const copy = async () => {
 
 const mode = ref<'text' | 'json'>('text')
 
+// From benchmarks/results.json and benchmarks/app/results.json (2026-12-23): JSON lines to a file on disk.
 const BENCH = [
   {
-    title: 'JSON',
+    title: 'Lines a second, message + 6 fields',
+    unit: 'rate',
     rows: [
-      { name: 'plip 3.0', ops: 959_000, me: true },
-      { name: 'pino', ops: 503_000 },
-      { name: 'bunyan', ops: 443_000 },
-      { name: 'tslog', ops: 394_000 },
-      { name: 'winston', ops: 255_000 },
+      { name: 'plip, buffered', value: 1_170_000, me: true },
+      { name: 'pino', value: 424_000 },
+      { name: 'plip', value: 415_000, me: true },
+      { name: 'winston', value: 140_000 },
     ],
   },
   {
-    title: 'Plain text',
+    title: 'Lines a second, error with stack trace',
+    unit: 'rate',
     rows: [
-      { name: 'plip 3.0', ops: 1_140_000, me: true },
-      { name: 'consola', ops: 574_000 },
-      { name: 'loglevel', ops: 548_000 },
-      { name: 'winston', ops: 363_000 },
-      { name: 'log4js', ops: 353_000 },
+      { name: 'plip, buffered', value: 1_080_000, me: true },
+      { name: 'plip', value: 417_000, me: true },
+      { name: 'pino', value: 339_000 },
+      { name: 'winston', value: 149_000 },
     ],
   },
   {
-    title: 'Child logger',
+    title: 'Peak memory, lower is better',
+    unit: 'mb',
     rows: [
-      { name: 'plip 3.0', ops: 814_000, me: true },
-      { name: 'pino', ops: 562_000 },
-      { name: 'consola', ops: 558_000 },
-      { name: 'bunyan', ops: 435_000 },
-      { name: 'tslog', ops: 370_000 },
+      { name: 'plip', value: 70, me: true },
+      { name: 'pino', value: 177 },
+      { name: 'winston', value: 513 },
     ],
   },
   {
-    title: 'Filtered out (below the level)',
+    title: 'Throughput an HTTP service keeps with every request logged',
+    unit: 'pct',
     rows: [
-      { name: 'plip 3.0', ops: 48_300_000, me: true },
-      { name: 'bunyan', ops: 40_100_000 },
-      { name: 'pino', ops: 39_500_000 },
-      { name: 'loglevel', ops: 37_900_000 },
-      { name: 'tslog', ops: 29_900_000 },
+      { name: 'plip, buffered', value: 83, me: true },
+      { name: 'pino', value: 73 },
+      { name: 'plip', value: 70, me: true },
+      { name: 'winston', value: 58 },
     ],
   },
 ]
-const groupMax = (rows: { ops: number }[]) => Math.max(...rows.map((r) => r.ops))
-const fmt = (n: number) =>
-  n >= 1e7 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1e3)}k`
+const STATS = [
+  { value: '2.8×', label: "pino's lines a second, with buffered output" },
+  { value: '60%', label: 'less memory than pino' },
+  { value: '0', label: 'runtime dependencies' },
+]
+const groupMax = (rows: { value: number }[]) => Math.max(...rows.map((r) => r.value))
+const fmt = (n: number, unit: string) =>
+  unit === 'mb' ? `${n} MB` : unit === 'pct' ? `${n}%` : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1e3)}k`
 
 const NEXT = [
   { title: 'Getting started', body: 'Install, create a logger, write the first line.', link: '/guide/' },
@@ -100,6 +105,12 @@ const NEXT = [
               <span class="install-state">{{ copied ? 'Copied' : 'Copy' }}</span>
             </button>
           </div>
+          <dl class="stats">
+            <div v-for="st in STATS" :key="st.label" class="stat">
+              <dt>{{ st.value }}</dt>
+              <dd>{{ st.label }}</dd>
+            </div>
+          </dl>
         </div>
       </div>
       <div class="hero-art">
@@ -220,10 +231,14 @@ t.end()</code></pre>
     <section class="sec row">
       <div class="head">
         <h2>Fast enough to leave on.</h2>
-        <p>Log lines per second. Higher is better. Each chart has its own scale.</p>
+        <p>
+          Unbuffered, plip keeps pace with pino. Turn on <code>bufferOutput</code> and it writes nearly three times as many
+          lines, with less than half the memory.
+        </p>
         <p class="note">
-          Measured on one machine: Node, output to /dev/null, 200,000 calls after a 20,000-call warmup, median of five runs,
-          each logger in a fresh process.
+          Node.js, JSON lines to a file on disk, median of five runs, each logger in a fresh process. The service is the same
+          checkout app on one CPU core with logging off and on.
+          <a :href="withBase('/guide/benchmarks')">All results and other languages</a>
         </p>
       </div>
       <div class="bench">
@@ -232,8 +247,8 @@ t.end()</code></pre>
           <ul class="bars">
             <li v-for="r in g.rows" :key="r.name" :class="{ me: r.me }">
               <span class="bar-name">{{ r.name }}</span>
-              <span class="bar-track"><span class="bar" :style="{ width: `${(r.ops / groupMax(g.rows)) * 100}%` }" /></span>
-              <span class="bar-val">{{ fmt(r.ops) }}</span>
+              <span class="bar-track"><span class="bar" :style="{ width: `${(r.value / groupMax(g.rows)) * 100}%` }" /></span>
+              <span class="bar-val">{{ fmt(r.value, g.unit) }}</span>
             </li>
           </ul>
         </div>
@@ -322,6 +337,35 @@ t.end()</code></pre>
   align-items: flex-start;
   gap: 24px;
   max-width: 500px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  margin: 8px 0 0;
+  border-top: 1px solid var(--p-line);
+}
+.stat {
+  padding: 16px 16px 0 0;
+}
+.stat + .stat {
+  padding-left: 16px;
+  border-left: 1px solid var(--p-line);
+}
+.stat dt {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--p-ink);
+  font-variant-numeric: tabular-nums;
+}
+.stat dd {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--p-muted);
 }
 
 .release {
@@ -506,6 +550,17 @@ t.end()</code></pre>
   margin-top: 16px;
   font-size: 13.5px;
   color: var(--p-faint);
+}
+.head .note a {
+  display: block;
+  margin-top: 8px;
+  color: var(--p-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--p-line);
+  text-underline-offset: 3px;
+}
+.head .note a:hover {
+  text-decoration-color: var(--p-ink);
 }
 
 .row .head {
@@ -730,7 +785,7 @@ pre {
 
 .bars li {
   display: grid;
-  grid-template-columns: 72px 1fr 52px;
+  grid-template-columns: 104px 1fr 56px;
   align-items: center;
   gap: 12px;
   font-size: 14px;
@@ -872,7 +927,7 @@ pre {
     grid-row: 1 / span 2;
   }
   .bars li {
-    grid-template-columns: 70px 1fr 50px;
+    grid-template-columns: 96px 1fr 52px;
     gap: 10px;
   }
   .install-cmd {

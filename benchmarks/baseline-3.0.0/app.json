@@ -1,0 +1,202 @@
+{
+  "date": "2026-12-23",
+  "duration_sec": 1301,
+  "runs": 3,
+  "load": {
+    "connections": 64,
+    "warmup_sec": 10,
+    "measure_sec": 15,
+    "server_cpus": "2",
+    "loadgen_cpus": "8-15",
+    "tool": "bombardier"
+  },
+  "results": [
+    {
+      "id": "node-none",
+      "language": "Node.js",
+      "logger": "none",
+      "rps": 85050.00635948934,
+      "spread_pct": 4.920272346639516,
+      "p50_ms": 0.822,
+      "p99_ms": 1.422,
+      "peak_rss_mb": 123.94921875,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "plip",
+      "language": "Node.js",
+      "logger": "plip",
+      "rps": 59248.69797551755,
+      "spread_pct": 6.362398644481479,
+      "p50_ms": 1.027,
+      "p99_ms": 1.808,
+      "peak_rss_mb": 122.2578125,
+      "log_mb_per_run": 325.217806
+    },
+    {
+      "id": "pino",
+      "language": "Node.js",
+      "logger": "pino",
+      "rps": 60967.31870227378,
+      "spread_pct": 10.456252968913619,
+      "p50_ms": 1.008,
+      "p99_ms": 1.855,
+      "peak_rss_mb": 120.625,
+      "log_mb_per_run": 321.821793
+    },
+    {
+      "id": "winston",
+      "language": "Node.js",
+      "logger": "winston",
+      "rps": 49131.19740036435,
+      "spread_pct": 11.825236960592015,
+      "p50_ms": 1.261,
+      "p99_ms": 2.044,
+      "peak_rss_mb": 119.21875,
+      "log_mb_per_run": 269.957699
+    },
+    {
+      "id": "go-none",
+      "language": "Go",
+      "logger": "none",
+      "rps": 113842.25558688637,
+      "spread_pct": 10.012034144682959,
+      "p50_ms": 0.538,
+      "p99_ms": 1.38,
+      "peak_rss_mb": 14.8828125,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "zap",
+      "language": "Go",
+      "logger": "zap",
+      "rps": 85546.71320563665,
+      "spread_pct": 5.333365212086216,
+      "p50_ms": 0.73,
+      "p99_ms": 1.758,
+      "peak_rss_mb": 15.0703125,
+      "log_mb_per_run": 475.909703
+    },
+    {
+      "id": "zerolog",
+      "language": "Go",
+      "logger": "zerolog",
+      "rps": 91266.86399974524,
+      "spread_pct": 7.4768429936590515,
+      "p50_ms": 0.689,
+      "p99_ms": 1.619,
+      "peak_rss_mb": 14.8828125,
+      "log_mb_per_run": 512.767798
+    },
+    {
+      "id": "slog",
+      "language": "Go",
+      "logger": "slog",
+      "rps": 78820.68161670242,
+      "spread_pct": 9.792283999206578,
+      "p50_ms": 0.792,
+      "p99_ms": 1.984,
+      "peak_rss_mb": 15.6875,
+      "log_mb_per_run": 437.706326
+    },
+    {
+      "id": "rust-none",
+      "language": "Rust",
+      "logger": "none",
+      "rps": 185927.67829586705,
+      "spread_pct": 7.245660828037412,
+      "p50_ms": 0.334,
+      "p99_ms": 0.507,
+      "peak_rss_mb": 5.1171875,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "tracing",
+      "language": "Rust",
+      "logger": "tracing",
+      "rps": 113775.80214568797,
+      "spread_pct": 3.630682346650957,
+      "p50_ms": 0.54,
+      "p99_ms": 0.909,
+      "peak_rss_mb": 5.12890625,
+      "log_mb_per_run": 729.608819
+    },
+    {
+      "id": "java-none",
+      "language": "Java",
+      "logger": "none",
+      "rps": 73928.55925069515,
+      "spread_pct": 11.582070453968605,
+      "p50_ms": 0.822,
+      "p99_ms": 1.919,
+      "peak_rss_mb": 155.45703125,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "logback",
+      "language": "Java",
+      "logger": "logback",
+      "rps": 38961.15388649803,
+      "spread_pct": 11.970641487600226,
+      "p50_ms": 1.142,
+      "p99_ms": 5.201,
+      "peak_rss_mb": 3863.35546875,
+      "log_mb_per_run": 290.072076
+    },
+    {
+      "id": "log4j2",
+      "language": "Java",
+      "logger": "log4j2",
+      "rps": 43820.29919935067,
+      "spread_pct": 2.874436862682631,
+      "p50_ms": 1.387,
+      "p99_ms": 3.817,
+      "peak_rss_mb": 189.89453125,
+      "log_mb_per_run": 234.780381
+    },
+    {
+      "id": "python-none",
+      "language": "Python",
+      "logger": "none",
+      "rps": 38526.1605601802,
+      "spread_pct": 7.870114342213687,
+      "p50_ms": 1.55,
+      "p99_ms": 2.613,
+      "peak_rss_mb": 38.1484375,
+      "log_mb_per_run": 0.0
+    },
+    {
+      "id": "logging",
+      "language": "Python",
+      "logger": "logging",
+      "rps": 16579.78289720071,
+      "spread_pct": 8.467051253755892,
+      "p50_ms": 3.836,
+      "p99_ms": 5.191,
+      "peak_rss_mb": 39.06640625,
+      "log_mb_per_run": 106.503869
+    },
+    {
+      "id": "structlog",
+      "language": "Python",
+      "logger": "structlog",
+      "rps": 22027.042486119644,
+      "spread_pct": 1.6200206397402832,
+      "p50_ms": 2.863,
+      "p99_ms": 4.07,
+      "peak_rss_mb": 40.00390625,
+      "log_mb_per_run": 134.612849
+    },
+    {
+      "id": "loguru",
+      "language": "Python",
+      "logger": "loguru",
+      "rps": 12357.565677110795,
+      "spread_pct": 0.4060324484194479,
+      "p50_ms": 5.116,
+      "p99_ms": 6.842,
+      "peak_rss_mb": 41.0703125,
+      "log_mb_per_run": 335.527385
+    }
+  ]
+}

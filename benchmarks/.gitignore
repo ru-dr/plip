@@ -1,0 +1,17 @@
+.out/
+.run.log
+node/node_modules/
+node/package-lock.json
+python/.venv/
+rust/target/
+go/bench
+java/out/
+java/lib-*/*.jar
+app/.out/
+app/.run.log
+app/bin/
+app/node/node_modules
+app/go/app
+app/rust/target/
+app/java/out/
+__pycache__/
