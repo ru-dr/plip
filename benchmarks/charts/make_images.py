@@ -41,6 +41,10 @@ NAMES = {"plip-buffered": "plip, buffered", "pino-buffered": "pino, buffered", "
          "logging": "logging (stdlib)", "slog": "slog (stdlib)"}
 
 
+# Every chart but the social card renders at this width, so they share one text scale on the page.
+WIDTH = 1440
+
+
 def name(logger):
     return NAMES.get(logger, logger)
 
@@ -144,7 +148,7 @@ def node_micro(micro):
             foot(f"Median of {micro['runs']} runs, each logger in a fresh process. "
                  f"{micro['scenarios']['fields']['calls']:,} calls after warmup.",
                  f"{micro['date']} · {micro['runtimes']['Node.js']}"))
-    return 1200, 640, body
+    return WIDTH, 640, body
 
 
 def height_for(rows, extra=0):
@@ -163,7 +167,7 @@ def micro_languages(micro):
             'structured loggers. Higher is better.</p>'
             f'<div class="grid">{bars(data, fmt_rate, 250, 64)}</div>' +
             foot(f"Median of {micro['runs']} runs, each logger in a fresh process.", micro["date"]))
-    return 1200, height_for(data), body
+    return WIDTH, height_for(data), body
 
 
 def app_cost(app):
@@ -180,7 +184,7 @@ def app_cost(app):
             f'<div class="grid">{bars(data, lambda v: f"{v:.0f}%", 250, 64, scale_max=100)}</div>' +
             foot(f"One CPU core per server, {load['connections']} connections, {load['measure_sec']} s measured, "
                  f"median of {app['runs']} runs.", app["date"]))
-    return 1200, height_for(data, 20), body
+    return WIDTH, height_for(data, 20), body
 
 
 def node_app(app):
@@ -198,7 +202,7 @@ def node_app(app):
             f'<p class="lede" style="font-size:14px;margin-top:22px">p99 latency: {html.escape(p99)}</p>' +
             foot(f"node:http on one CPU core, {app['load']['connections']} connections, "
                  f"median of {app['runs']} runs.", app["date"]))
-    return 1200, height_for(data, 40), body
+    return WIDTH, height_for(data, 40), body
 
 
 def social(micro, app):
@@ -276,7 +280,7 @@ def node_table(micro, app):
             'requests per second, latency and memory from the checkout service.</p>' + table(head, groups, rows) +
             foot("CPU per call counts every thread (GC, JIT, I/O), so it can exceed the time per call. "
                  f"Medians of {micro['runs']} and {app['runs']} runs.", f"{micro['date']} · {micro['runtimes']['Node.js']}"))
-    return 1440, 0, body
+    return WIDTH, 0, body
 
 
 def languages_table(micro, app):
@@ -302,7 +306,7 @@ def languages_table(micro, app):
             table(head, groups, rows) +
             foot("Memory is the whole process, so it mostly reflects the runtime (JVM, V8, CPython). "
                  "Logback's peak comes from requests queuing on virtual threads under load.", micro["date"]))
-    return 1320, 0, body
+    return WIDTH, 0, body
 
 
 def cpu_chart(micro):
@@ -315,7 +319,7 @@ def cpu_chart(micro):
             'with six fields. Lower is better.</p>'
             f'<div class="grid">{bars(data, fmt_ns, 250, 84)}</div>' +
             foot(f"Measured around the timed loop only. Median of {micro['runs']} runs.", micro["date"]))
-    return 1200, 0, body
+    return WIDTH, 0, body
 
 
 def latency_chart(app):
@@ -329,7 +333,7 @@ def latency_chart(app):
             'Lower is better.</p>'
             f'<div class="grid">{bars(data, lambda v: f"+{v:.2f} ms", 250, 84)}</div>' +
             foot(f"One CPU core per server, {app['load']['connections']} connections, median of {app['runs']} runs.", app["date"]))
-    return 1200, 0, body
+    return WIDTH, 0, body
 
 
 def memory_chart(app):
@@ -342,7 +346,7 @@ def memory_chart(app):
             'Logging adds almost nothing on top of what Node.js itself uses.</p>'
             f'<div class="grid">{bars(data, fmt_mb, 150, 70)}</div>' +
             foot(f"Server process VmHWM, median of {app['runs']} runs.", app["date"]))
-    return 1200, 0, body
+    return WIDTH, 0, body
 
 
 YES, NO = '<span class="yes">Yes</span>', '<span class="no">No</span>'
@@ -384,7 +388,7 @@ def features(micro):
             + "".join(out) +
             foot("Dependencies count the whole installed tree. \"Separate package\" means an official or common add-on is needed. "
                  f"pino {micro['loggers']['pino']}, winston {micro['loggers']['winston']}.", micro["date"]))
-    return 1200, 0, body
+    return WIDTH, 0, body
 
 
 def chrome():

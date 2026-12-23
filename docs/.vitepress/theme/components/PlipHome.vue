@@ -60,9 +60,9 @@ const BENCH = [
   },
 ]
 const STATS = [
-  { value: '2.8×', label: 'faster than pino, with buffered output' },
-  { value: '60%', label: 'less memory than pino' },
-  { value: '0', label: 'runtime dependencies' },
+  { value: '2.8', unit: '×', label: 'faster than pino' },
+  { value: '60', unit: '%', label: 'less memory than pino' },
+  { value: '0', unit: '', label: 'dependencies' },
 ]
 const groupMax = (rows: { value: number }[]) => Math.max(...rows.map((r) => r.value))
 const fmt = (n: number, unit: string) =>
@@ -105,12 +105,20 @@ const NEXT = [
               <span class="install-state">{{ copied ? 'Copied' : 'Copy' }}</span>
             </button>
           </div>
-          <dl class="stats">
-            <div v-for="st in STATS" :key="st.label" class="stat">
-              <dt>{{ st.value }}</dt>
-              <dd>{{ st.label }}</dd>
-            </div>
-          </dl>
+          <div class="proof">
+            <dl class="stats">
+              <div v-for="st in STATS" :key="st.label" class="stat">
+                <dt>{{ st.value }}<span class="unit">{{ st.unit }}</span></dt>
+                <dd>{{ st.label }}</dd>
+              </div>
+            </dl>
+            <a class="proof-note" :href="withBase('/guide/benchmarks')">
+              Buffered output, Node.js. See the benchmarks
+              <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" />
+              </svg>
+            </a>
+          </div>
         </div>
       </div>
       <div class="hero-art">
@@ -339,30 +347,56 @@ t.end()</code></pre>
   max-width: 500px;
 }
 
-.stats {
+.proof {
   width: 100%;
-  margin: 4px 0 0;
-  border-top: 1px solid var(--p-line);
+  margin-top: 12px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
 }
 .stat {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  align-items: baseline;
-  gap: 16px;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--p-line);
+  padding-top: 16px;
+  border-top: 1px solid var(--p-ink);
 }
 .stat dt {
-  font-family: var(--vp-font-family-mono);
-  font-size: 15px;
+  font-size: clamp(40px, 4.2vw, 60px);
   font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
   color: var(--p-ink);
   font-variant-numeric: tabular-nums;
 }
+.stat .unit {
+  margin-left: 2px;
+  font-size: 0.55em;
+  letter-spacing: -0.02em;
+  color: var(--p-bubble);
+}
 .stat dd {
-  margin: 0;
-  font-size: 14.5px;
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
   color: var(--p-muted);
+}
+.proof-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+  font-size: 12.5px;
+  color: var(--p-faint);
+  text-decoration: none;
+  transition: color 0.25s var(--p-ease);
+}
+.proof-note:hover,
+.proof-note:hover .arrow {
+  color: var(--p-ink);
+}
+.proof-note:hover .arrow {
+  transform: translateX(3px);
 }
 
 .release {
