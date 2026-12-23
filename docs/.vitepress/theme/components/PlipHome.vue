@@ -105,24 +105,24 @@ const NEXT = [
               <span class="install-state">{{ copied ? 'Copied' : 'Copy' }}</span>
             </button>
           </div>
-          <div class="proof">
-            <dl class="stats">
-              <div v-for="st in STATS" :key="st.label" class="stat">
-                <dt>{{ st.value }}<span class="unit">{{ st.unit }}</span></dt>
-                <dd>{{ st.label }}</dd>
-              </div>
-            </dl>
-            <a class="proof-note" :href="withBase('/guide/benchmarks')">
-              Buffered output, Node.js. See the benchmarks
-              <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" />
-              </svg>
-            </a>
-          </div>
         </div>
       </div>
       <div class="hero-art">
         <MarkPrint />
+      </div>
+      <div class="proof">
+        <dl class="stats">
+          <div v-for="st in STATS" :key="st.label" class="stat">
+            <dt>{{ st.value }}<span class="unit">{{ st.unit }}</span></dt>
+            <dd>{{ st.label }}</dd>
+          </div>
+        </dl>
+        <a class="proof-note" :href="withBase('/guide/benchmarks')">
+          Buffered output, Node.js. See the benchmarks
+          <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" />
+          </svg>
+        </a>
       </div>
     </section>
 
@@ -320,11 +320,15 @@ t.end()</code></pre>
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--gap);
+  grid-template-rows: minmax(0, 1fr) auto;
+  row-gap: 32px;
   min-height: min(calc(100svh - var(--vp-nav-height)), 860px);
-  padding: clamp(32px, 4vw, 56px) 0 clamp(56px, 7vw, 96px);
+  padding: clamp(32px, 4vw, 56px) 0 clamp(48px, 6vw, 80px);
 }
 
 .hero-copy {
+  grid-column: 1;
+  grid-row: 1 / span 2;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -348,8 +352,9 @@ t.end()</code></pre>
 }
 
 .proof {
-  width: 100%;
-  margin-top: 12px;
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
 }
 .stats {
   display: grid;
@@ -545,7 +550,9 @@ t.end()</code></pre>
 }
 
 .hero-art {
-  min-height: 440px;
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 320px;
 }
 
 .sec {
@@ -921,8 +928,21 @@ pre {
     grid-template-columns: 1fr;
   }
   .hero {
+    grid-template-rows: none;
     min-height: 0;
     gap: 40px;
+  }
+  .hero-copy,
+  .hero-art,
+  .proof {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .proof {
+    order: 1;
+  }
+  .hero-art {
+    order: 2;
   }
   .hero-art {
     min-height: 0;
