@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2027-01-01
+
+### Added
+- `redact` hides sensitive fields by path (`user.token`, `items[*].card`, `*.secret`)
+  in JSON, text output, and what custom transports receive, including `entry.args`.
+  It takes a list of paths, or `{ paths, censor, remove }`. Paths into `Error`
+  arguments start with `err`. An invalid path throws when the logger is created.
+- `serializers` converts top-level fields by name before they are logged.
+- `customLevels` adds levels as typed methods, for example `{ fatal: 70 }`. They work
+  with `minLevel` and `enabledLevels`, and go to stderr from severity 50 up.
+- `logger.setMinLevel(level)` changes the threshold of a logger in use, together with
+  its parent and child loggers.
+- Loggers that use none of these are as fast as before. See `benchmarks/run_features.py`.
+- Buffered output is written when the process gets SIGTERM or SIGINT. Before, lines
+  logged in the same event-loop turn as the signal were lost unless the app exited
+  through `process.exit`. If the app has its own handler for the signal, plip writes
+  its lines and leaves the shutdown to that handler. If it has none, the signal ends
+  the process as before, with the same exit status. SIGKILL still loses lines that
+  are in the buffer.
+
 ## [3.0.1] - 2026-12-23
 
 ### Added
