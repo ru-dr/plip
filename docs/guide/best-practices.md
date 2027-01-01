@@ -200,7 +200,7 @@ process.on('SIGTERM', async () => {
 });
 ```
 
-Loggers derived with `child()` or `withContext()` share their parent's transports, so flushing any one of them drains the whole family. With only the default console transport there is nothing to drain, and `flush()` resolves immediately - it is still safe (and cheap) to call.
+Loggers derived with `child()` or `withContext()` share their parent's transports, so flushing any one of them drains the whole family. With only the default console transport, `flush()` writes the lines held by `bufferOutput`. Without buffering there is nothing to write, and calling it is still safe.
 
 ## Performance Considerations
 
@@ -329,6 +329,16 @@ plip.info("User created", {
   paymentMethodType: user.paymentInfo.type
 });
 ```
+
+Use `redact` as a second line of defence, for fields that slip through inside larger objects:
+
+```typescript
+const logger = createPlip({
+  redact: ['password', '*.password', 'req.headers.authorization', 'err.config.headers.authorization']
+});
+```
+
+See [`redact`](/api/configuration#redact-string-redactoptions) for the path syntax.
 
 ### Sanitize User Input
 

@@ -1,6 +1,6 @@
 # Log Levels
 
-Plip provides 7 distinct log levels, each with its own color scheme and semantic meaning.
+Plip provides 7 distinct log levels, each with its own color scheme and semantic meaning. You can [add your own](#custom-levels).
 
 ## Overview
 
@@ -159,6 +159,18 @@ LOG_LEVEL_SEVERITY.warn;          // 50
 levelsAtOrAbove('warn');          // ['warn', 'error']
 meetsMinLevel('info', 'warn');    // false
 ```
+
+### Custom levels
+
+Add your own levels with a severity on the same scale:
+
+```typescript
+const logger = createPlip({ customLevels: { fatal: 70 }, minLevel: 'warn' });
+
+logger.fatal("Cannot reach the database"); // logged: 70 is above warn
+```
+
+See [`customLevels`](/api/configuration#customlevels-record-string-number) for the details. To change the threshold of a running logger, use [`setMinLevel()`](/api/logger#setminlevel-level-levelname-undefined-void).
 
 ### Using both together
 

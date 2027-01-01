@@ -67,7 +67,7 @@ quiet.info("Not printed");
 logger.info("Still printed");  // Original logger is unaffected
 ```
 
-#### `levels(...levels: LogLevel[]): PlipLogger`
+#### `levels(...levels: LevelName[]): PlipLogger`
 
 Returns a new logger whose `enabledLevels` allowlist is replaced by the given levels.
 
@@ -75,7 +75,7 @@ Returns a new logger whose `enabledLevels` allowlist is replaced by the given le
 const prodLogger = logger.levels('info', 'warn', 'error');
 ```
 
-#### `minLevel(level: LogLevel): PlipLogger`
+#### `minLevel(level: LevelName): PlipLogger`
 
 Returns a new logger with a severity threshold: levels ranked below `level` are dropped.
 
@@ -100,6 +100,18 @@ const logger = plip
 ```
 
 See [Log Levels](/guide/log-levels) for the full explanation.
+
+#### `setMinLevel(level: LevelName | undefined): void`
+
+Changes the severity threshold of a logger that is already in use. Use it to turn on debug logs in a running service without a restart.
+
+```typescript
+process.on('SIGUSR2', () => logger.setMinLevel('debug'));
+```
+
+The change also applies to loggers that share this one's configuration: its parent, and every logger made with `child()` or `withContext()`, including existing ones. Loggers made with `minLevel()`, `levels()` or `configure()` keep their own threshold. `undefined` removes the threshold.
+
+`enabledLevels` still applies, so `setMinLevel('debug')` shows debug logs only if `debug` is enabled. An unknown level throws.
 
 ### Transport Management
 

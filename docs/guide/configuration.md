@@ -36,8 +36,12 @@ interface PlipConfig {
   enableColors?: boolean;              // Enable/disable color output
   enableSyntaxHighlighting?: boolean;  // Enable/disable object syntax highlighting
   theme?: Partial<PlipTheme>;          // Custom theme configuration
-  enabledLevels?: LogLevel[];          // Explicit allowlist of enabled log levels
-  minLevel?: LogLevel;                 // Severity threshold; levels below it are dropped
+  enabledLevels?: LevelName[];         // Explicit allowlist of enabled log levels
+  minLevel?: LevelName;                // Severity threshold; levels below it are dropped
+  customLevels?: Record<string, number>; // Extra levels and their severity
+  redact?: string[] | RedactOptions;   // Hide sensitive fields by path
+  serializers?: Record<string, (value: any) => unknown>; // Convert fields by name
+  bufferOutput?: boolean | number;     // Write console lines in batches
   devOnly?: boolean;                   // Only log in development environment
   onError?: LogErrorHandler;           // Called when a transport throws or rejects
 }
@@ -50,6 +54,8 @@ interface PlipConfig {
 ```typescript
 type LogLevel = 'verbose' | 'debug' | 'info' | 'success' | 'warn' | 'error' | 'trace';
 ```
+
+Add your own with [`customLevels`](/api/configuration#customlevels-record-string-number). `LevelName` is a built-in level or the name of a custom one.
 
 ## Configuration Examples
 

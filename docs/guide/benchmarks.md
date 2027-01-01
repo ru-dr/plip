@@ -12,26 +12,37 @@ plip is measured against pino and winston, the two most used Node.js loggers, an
 
 Every logger writes JSON lines to a file, the way a container runtime or systemd collects a service's logs. The code, the setup script and the raw `results.json` files are in [`benchmarks/`](https://github.com/ru-dr/plip/tree/main/benchmarks) on GitHub, along with the full methodology. The machine and settings are under [Test environment](#test-environment).
 
-"plip, buffered" is plip with [`bufferOutput: true`](/api/configuration#bufferoutput-boolean-number). Lines are collected and written once per event-loop turn. "pino, buffered" is pino with `pino.destination({ minLength: 8192 })`.
+Some loggers appear in more than one setup:
+
+| Name | Setup |
+|---|---|
+| plip | Default output: one write per line |
+| plip, buffered | [`bufferOutput: true`](/api/configuration#bufferoutput-boolean-number). Lines are written once per event-loop turn, or at 16 KiB |
+| pino | Default output: asynchronous writes. Lines logged while a write is in flight go out together in the next one |
+| pino, async 8 KB | `pino.destination({ minLength: 8192, sync: false })` |
+| pino, sync 8 KB | `pino.destination({ minLength: 8192, sync: true })`, the fastest pino setup we found |
+
+The full result tables use the ids `plip-buffered`, `pino-buffered` (async) and `pino-sync`.
 
 ## What the numbers say
 
-- **Unbuffered, plip and pino run at about the same speed.** With six fields plip writes 415k lines a second and pino 424k. plip is ahead when logging an error with its stack trace (417k vs 339k). pino is slightly ahead on a message alone and on child loggers. Apart from errors, the gaps are within run-to-run noise.
-- **Buffered plip is 2.5 to 5.5 times faster than unbuffered plip.** It writes 1.17M lines a second with six fields and 2.88M with a message alone. One write system call per line is most of what a log line costs, and buffering removes it. pino's buffered destination did not get faster in these runs.
-- **In the checkout service, buffered plip keeps 83% of the no-logging throughput.** That is the highest share of any logger measured, ahead of zerolog (81%) and zap (76%). Unbuffered plip keeps 70% and pino 73%. Buffered plip also adds the least p99 latency, 0.23 ms.
-- **plip uses about half the memory of pino in the microbenchmark.** Its peak RSS stays at 69–71 MB, against 136–177 MB for pino and 271–513 MB for winston. Inside a real service the difference mostly disappears, because Node.js itself is most of the memory.
-- **A call below the level costs plip about 1.7 ns.** pino costs 1.0 ns and winston 1.18 µs.
-- **winston and the Python loggers are the slowest group.** winston keeps 58% of the service's throughput. loguru keeps 32%.
+- **With default settings, plip and pino run at about the same speed.** With six fields plip writes 428k lines a second and pino 420k. plip is ahead when logging an error with its stack trace (414k vs 340k), and pino is ahead on child loggers (491k vs 461k).
+- **Buffered plip writes 2.2 to 3.4 times as many lines as the fastest pino setup.** With six fields that is 1.19M lines a second against 542k. Both batch their writes, so most of the gap is the cost of building and queuing each line.
+- **In the checkout service the gap is much smaller.** Buffered plip keeps 86% of the no-logging throughput, pino 79% with its sync 8 KB buffer and 67% by default. Unbuffered plip keeps 66%. In a separate test of eight back-to-back pairs, buffered plip served a median of 9% more requests than sync 8 KB pino, with a range of 5% to 27%. In an earlier session pino was about 5% ahead in two rounds, so expect the result to vary.
+- **The pino 8 KB setups hold lines back.** They write nothing until 8 KB has collected, unless `periodicFlush` is set. With `sync: true`, lines still in the buffer are lost even on a normal exit unless the program calls `flushSync()`. Buffered plip writes at the end of each event-loop turn, on exit, and on SIGTERM and SIGINT.
+- **plip uses less memory than default pino in the microbenchmark.** Its peak RSS stays at 69–71 MB, against 136–177 MB for default pino, whose lines queue up behind the asynchronous writes. With the sync 8 KB buffer pino uses about as little as plip. Inside a real service the difference mostly disappears, because Node.js itself is most of the memory.
+- **A call below the level costs plip about 1.5 ns.** pino costs 0.9 ns and winston 1.18 µs.
+- **winston and the Python loggers are the slowest group.** winston keeps 55% of the service's throughput. loguru keeps 32%.
 
 ## Test environment
 
-All numbers come from one run on 2026-12-23, on one machine.
+The Node.js numbers were measured on 2026-12-30 and the other languages on 2026-12-23, all on one machine.
 
 | | Details |
 |---|---|
 | Machine | Laptop, AMD Ryzen AI 9 HX 370 (12 cores, 24 threads, up to 5.16 GHz), 15 GB RAM |
 | Storage | NVMe SSD, btrfs. Every log is written to a real file, not `/dev/null` |
-| OS | Fedora 45, Linux 7.3.8 |
+| OS | Fedora 45, Linux 7.3.11 for Node.js, 7.3.8 for the other languages |
 | CPU power | `amd-pstate-epp` driver, `powersave` governor, boost on, balanced platform profile. Not tuned for benchmarking, so compare loggers with each other, not with other machines |
 | Runtimes | Node.js 22.23.4, Go 1.27.4, Rust 1.100.0, OpenJDK 25.0.5.1, Python 3.15.2 |
 | Loggers | pino 10.4.0, winston 3.19.0, zap 1.28.0, zerolog 1.35.1, slog (stdlib), tracing 0.1.45, Logback 1.5.32, Log4j2 2.26.1, logging (stdlib) with python-json-logger 4.2.0, structlog 26.1.0, loguru 0.8.0. plip is the 3.0.1 source |
@@ -56,8 +67,8 @@ All numbers come from one run on 2026-12-23, on one machine.
 
 ## Microbenchmark
 
-<img class="bench-img light" src="/bench/node-micro-light.png" alt="Log lines per second in Node.js, for plip, buffered plip, pino, buffered pino and winston in four scenarios">
-<img class="bench-img dark" src="/bench/node-micro-dark.png" alt="Log lines per second in Node.js, for plip, buffered plip, pino, buffered pino and winston in four scenarios">
+<img class="bench-img light" src="/bench/node-micro-light.png" alt="Log lines per second in Node.js, for two plip setups, three pino setups and winston in four scenarios">
+<img class="bench-img dark" src="/bench/node-micro-dark.png" alt="Log lines per second in Node.js, for two plip setups, three pino setups and winston in four scenarios">
 
 <img class="bench-img light" src="/bench/node-table-light.png" alt="Node.js loggers with lines per second, CPU per call and peak memory">
 <img class="bench-img dark" src="/bench/node-table-dark.png" alt="Node.js loggers with lines per second, CPU per call and peak memory">
@@ -91,10 +102,10 @@ Raw requests per second do not compare across languages, because the frameworks 
 
 ## Caveats
 
-- Buffered output trades durability for speed. Lines still in the buffer are lost if the process is killed by a signal without exiting through `process.exit`. A normal exit and an uncaught exception still write them.
-- Each runtime keeps its default output buffering otherwise. Node.js writes each line synchronously, Go and Rust make one system call per line, and Python buffers in blocks.
+- Buffered output trades durability for speed. Lines still in the buffer are lost on SIGKILL. A normal exit, an uncaught exception, SIGTERM and SIGINT still write them.
+- Each runtime keeps its default output buffering otherwise. Default plip makes one synchronous write per line. Default pino writes asynchronously and batches under load: it made 206 writes for 20,000 lines, against 20,000 for plip and 218 for buffered plip. Go and Rust make one system call per line, and Python buffers in blocks.
 - Go and Rust errors carry no stack trace, so their error scenario does less work.
-- Async modes such as pino transports and Log4j2 async loggers are not measured.
+- Worker-thread and async modes such as pino transports and Log4j2 async loggers are not measured.
 - Logback's peak memory in the service (3.9 GB) comes from requests queuing on virtual threads under load, not from the logger's own buffers.
 - All results come from one machine. Comparisons within a language transfer better than comparisons across languages.
 

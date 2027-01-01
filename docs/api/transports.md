@@ -37,7 +37,7 @@ Base configuration interface for all transports.
 ```typescript
 interface TransportConfig {
   name: string;           // Unique transport identifier
-  level?: LogLevel[];     // Log levels to handle (default: all)
+  level?: LevelName[];    // Log levels to handle (default: all)
   silent?: boolean;       // Disable this transport (default: false)
   onError?: LogErrorHandler; // Receives delivery failures (default: console.error)
 }
@@ -95,7 +95,7 @@ interface ConsoleTransportConfig extends TransportConfig {
 
 Set `useStdout: false` when something patches the console before Plip loads and must see every line.
 
-`buffer` collects lines and writes them together, once per event-loop turn or when the buffer reaches the given size in characters. It is much faster under load. Pending lines are written on a normal exit, after an uncaught exception and by `flush()`. They are lost if the process is killed outright. See [`bufferOutput`](/api/configuration#bufferoutput-boolean-number) for the details and the SIGTERM pattern.
+`buffer` collects lines and writes them together, once per event-loop turn or when the buffer reaches the given size in characters. It is much faster under load. Pending lines are written on a normal exit, after an uncaught exception, on SIGTERM and SIGINT, and by `flush()`. They are lost on SIGKILL. See [`bufferOutput`](/api/configuration#bufferoutput-boolean-number) for the details.
 
 ## FileTransport
 

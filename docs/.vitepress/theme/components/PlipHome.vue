@@ -17,26 +17,28 @@ const copy = async () => {
 
 const mode = ref<'text' | 'json'>('text')
 
-// From benchmarks/results.json and benchmarks/app/results.json (2026-12-23): JSON lines to a file on disk.
+// From benchmarks/results.json and benchmarks/app/results.json (Node.js rows, 2026-12-30): JSON lines to a file on disk.
 const BENCH = [
   {
     title: 'Lines a second, message + 6 fields',
     unit: 'rate',
     rows: [
-      { name: 'plip, buffered', value: 1_170_000, me: true },
-      { name: 'pino', value: 424_000 },
-      { name: 'plip', value: 415_000, me: true },
-      { name: 'winston', value: 140_000 },
+      { name: 'plip, buffered', value: 1_190_000, me: true },
+      { name: 'pino, sync 8 KB', value: 542_000 },
+      { name: 'plip', value: 428_000, me: true },
+      { name: 'pino', value: 420_000 },
+      { name: 'winston', value: 142_000 },
     ],
   },
   {
     title: 'Lines a second, error with stack trace',
     unit: 'rate',
     rows: [
-      { name: 'plip, buffered', value: 1_080_000, me: true },
-      { name: 'plip', value: 417_000, me: true },
-      { name: 'pino', value: 339_000 },
-      { name: 'winston', value: 149_000 },
+      { name: 'plip, buffered', value: 1_180_000, me: true },
+      { name: 'pino, sync 8 KB', value: 422_000 },
+      { name: 'plip', value: 414_000, me: true },
+      { name: 'pino', value: 340_000 },
+      { name: 'winston', value: 152_000 },
     ],
   },
   {
@@ -44,24 +46,26 @@ const BENCH = [
     unit: 'mb',
     rows: [
       { name: 'plip', value: 70, me: true },
+      { name: 'pino, sync 8 KB', value: 74 },
       { name: 'pino', value: 177 },
-      { name: 'winston', value: 513 },
+      { name: 'winston', value: 517 },
     ],
   },
   {
     title: 'Throughput an HTTP service keeps with every request logged',
     unit: 'pct',
     rows: [
-      { name: 'plip, buffered', value: 83, me: true },
-      { name: 'pino', value: 73 },
-      { name: 'plip', value: 70, me: true },
-      { name: 'winston', value: 58 },
+      { name: 'plip, buffered', value: 86, me: true },
+      { name: 'pino, sync 8 KB', value: 79 },
+      { name: 'pino', value: 67 },
+      { name: 'plip', value: 66, me: true },
+      { name: 'winston', value: 55 },
     ],
   },
 ]
 const STATS = [
-  { value: '2.8', unit: '×', label: 'faster than pino' },
-  { value: '60', unit: '%', label: 'less memory than pino' },
+  { value: '2.2', unit: '×', label: 'faster than pino’s best setup' },
+  { value: '60', unit: '%', label: 'less memory than default pino' },
   { value: '0', unit: '', label: 'dependencies' },
 ]
 const groupMax = (rows: { value: number }[]) => Math.max(...rows.map((r) => r.value))
@@ -240,8 +244,8 @@ t.end()</code></pre>
       <div class="head">
         <h2>Fast enough to leave on.</h2>
         <p>
-          Unbuffered, plip keeps pace with pino. Turn on <code>bufferOutput</code> and it writes nearly three times as many
-          lines, with less than half the memory.
+          By default, plip keeps pace with pino. Turn on <code>bufferOutput</code> and it writes nearly three times as many
+          lines as default pino, and 2.2 times as many as the fastest pino setup we found.
         </p>
         <p class="note">
           Node.js, JSON lines to a file on disk, median of five runs, each logger in a fresh process. The service is the same
