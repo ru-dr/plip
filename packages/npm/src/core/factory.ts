@@ -3,6 +3,7 @@ import type { PlipConfig, ResolvedPlipConfig } from '../types/config.js';
 import { PlipLogger } from './logger.js';
 import { ConsoleTransport } from '../transports/console.js';
 import { defaultConfig, defaultTheme, createSSRConfig, createCSRConfig } from './config.js';
+import { withCustomLevels } from './levels.js';
 import { supportsColor } from '../utils/env.js';
 
 /** Copies the options that are set; `null` and `undefined` fall back to defaults. */
@@ -22,6 +23,10 @@ export class PlipLoggerFactory implements LoggerFactory {
       enableColors: config.enableColors ?? (defaultConfig.enableColors && supportsColor()),
     };
 
+    if (config.enabledLevels == null) {
+      resolved.enabledLevels = withCustomLevels(resolved.enabledLevels, resolved.customLevels);
+    }
+
     const theme = {
       colors: { ...defaultTheme.colors, ...resolved.theme.colors },
       dimColors: { ...defaultTheme.dimColors, ...resolved.theme.dimColors },
@@ -33,11 +38,16 @@ export class PlipLoggerFactory implements LoggerFactory {
   }
 
   createSSRLogger(overrides: Partial<PlipConfig> = {}): Logger {
-    return this.create(createSSRConfig(overrides));
+    return this.createPreset(createSSRConfig(overrides), overrides);
   }
 
   createCSRLogger(overrides: Partial<PlipConfig> = {}): Logger {
-    return this.create(createCSRConfig(overrides));
+    return this.createPreset(createCSRConfig(overrides), overrides);
+  }
+
+  private createPreset(config: ResolvedPlipConfig, overrides: Partial<PlipConfig>): Logger {
+    if (overrides.enabledLevels != null) return this.create(config);
+    return this.create({ ...config, enabledLevels: withCustomLevels(config.enabledLevels, config.customLevels) });
   }
 }
 

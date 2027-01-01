@@ -1,4 +1,4 @@
-import type { LogLevel, PlipConfig } from './config.js';
+import type { LevelName, PlipConfig } from './config.js';
 import type { Transport } from './transport.js';
 
 export interface Logger {
@@ -15,8 +15,15 @@ export interface Logger {
   withColors(enabled?: boolean): Logger;
   withSyntaxHighlighting(enabled?: boolean): Logger;
   withContext(context: Record<string, any>): Logger;
-  levels(...levels: LogLevel[]): Logger;
-  minLevel(level: LogLevel): Logger;
+  levels(...levels: LevelName[]): Logger;
+  /** A new logger with this severity threshold. */
+  minLevel(level: LevelName): Logger;
+  /**
+   * Changes the severity threshold of this logger while it is in use, along with
+   * every logger it shares a configuration with: its parent and the loggers made
+   * with `child()` or `withContext()`. `undefined` removes the threshold.
+   */
+  setMinLevel(level: LevelName | undefined): void;
 
   addTransport(transport: Transport): Logger;
   removeTransport(name: string): Logger;
@@ -27,6 +34,11 @@ export interface Logger {
   startTimer(label?: string): LogTimer;
   child(context: Record<string, any>): Logger;
 }
+
+/** A logger with a method for each of its `customLevels`. */
+export type LoggerWithLevels<L extends string> = {
+  [K in keyof Logger]: Logger[K] extends (...args: infer A) => Logger ? (...args: A) => LoggerWithLevels<L> : Logger[K];
+} & { [K in L]: (...args: any[]) => Promise<void> };
 
 export interface LogTimer {
   end(message?: string): void;

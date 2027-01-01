@@ -1,4 +1,4 @@
-import type { LogLevel } from '../types/config.js';
+import type { LevelName, LogLevel } from '../types/config.js';
 
 /**
  * Severity ranking used by `minLevel`. `success` sits alongside `info`: it is a
@@ -25,4 +25,26 @@ export function levelsAtOrAbove(minLevel: LogLevel): LogLevel[] {
 
 export function meetsMinLevel(level: LogLevel, minLevel: LogLevel): boolean {
   return LOG_LEVEL_SEVERITY[level] >= LOG_LEVEL_SEVERITY[minLevel];
+}
+
+type CustomLevels = Record<string, number>;
+
+/** Severity of a built-in or custom level, or undefined for an unknown name. */
+export function severityOf(level: LevelName, custom?: CustomLevels): number | undefined {
+  if (Object.hasOwn(LOG_LEVEL_SEVERITY, level)) return LOG_LEVEL_SEVERITY[level as LogLevel];
+  return custom && Object.hasOwn(custom, level) ? custom[level] : undefined;
+}
+
+/** Custom levels are on by default, unless the base list turns every level off. */
+export function withCustomLevels(levels: LevelName[], custom: CustomLevels | undefined): LevelName[] {
+  return custom && levels.length > 0 ? [...new Set([...levels, ...Object.keys(custom)])] : levels;
+}
+
+/** The built-in level whose colors a custom level borrows: the closest one that is not more severe. */
+export function nearestLevel(severity: number): LogLevel {
+  if (severity >= LOG_LEVEL_SEVERITY.error) return 'error';
+  if (severity >= LOG_LEVEL_SEVERITY.warn) return 'warn';
+  if (severity >= LOG_LEVEL_SEVERITY.info) return 'info';
+  if (severity >= LOG_LEVEL_SEVERITY.debug) return 'debug';
+  return severity >= LOG_LEVEL_SEVERITY.verbose ? 'verbose' : 'trace';
 }

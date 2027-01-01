@@ -1,6 +1,7 @@
 import type { ConsoleTransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry } from '../types/config.js';
 import { BaseTransport } from '../core/transport.js';
+import { LOG_LEVEL_SEVERITY } from '../core/levels.js';
 import { stripColors } from '../utils/colors.js';
 import { isBrowser, isDeno } from '../utils/env.js';
 
@@ -21,14 +22,40 @@ const DEFAULT_BUFFER_SIZE = 16 * 1024;
 const pendingBuffers = new Set<LineBuffer>();
 let exitHookInstalled = false;
 
+function flushPending(): void {
+  for (const buffer of pendingBuffers) buffer.flush();
+}
+
+/**
+ * Writes pending lines when `signal` arrives, then lets it act as if plip were
+ * not listening. Node ends the process on these signals without an 'exit' event.
+ */
+function flushOnSignal(signal: 'SIGTERM' | 'SIGINT'): void {
+  const onSignal = (): void => {
+    flushPending();
+    // Step aside first: handlers that end the process only when they are the
+    // last listener (signal-exit does) must not count this one.
+    process.removeListener(signal, onSignal);
+    if (process.listenerCount(signal) === 0) {
+      process.kill(process.pid, signal);
+    } else {
+      // The app decides what happens next. Listen again in case it keeps running.
+      setImmediate(listen);
+    }
+  };
+  // Runs before the app's handlers, so a `once` handler is still counted above.
+  const listen = (): void => { process.prependListener(signal, onSignal); };
+  listen();
+}
+
 function installExitHook(): void {
   if (exitHookInstalled) return;
   exitHookInstalled = true;
   // 'exit' also runs after an uncaught exception. Writes to files and pipes are
   // synchronous on Node, so these lines still land.
-  process.on('exit', () => {
-    for (const buffer of pendingBuffers) buffer.flush();
-  });
+  process.on('exit', flushPending);
+  flushOnSignal('SIGTERM');
+  flushOnSignal('SIGINT');
 }
 
 /**
@@ -123,7 +150,9 @@ export class ConsoleTransport extends BaseTransport<ConsoleTransportConfig> {
       : entry.formattedMessage;
 
     const { level } = entry;
-    const method: ConsoleMethod = level === 'error' || level === 'warn' ? level : 'log';
+    const method: ConsoleMethod = level === 'error' || level === 'warn' ? level
+      : entry.severity === undefined || entry.severity < LOG_LEVEL_SEVERITY.warn ? 'log'
+        : entry.severity < LOG_LEVEL_SEVERITY.error ? 'warn' : 'error';
     const write = method === 'log' ? this.stdout : this.stderr;
 
     if (write !== null && console[method] === initialConsole[method]) {

@@ -1,4 +1,4 @@
-import type { FormattedLogEntry, LogErrorHandler, LogLevel } from './config.js';
+import type { FormattedLogEntry, LevelName, LogErrorHandler, LogLevel } from './config.js';
 
 export interface Transport {
   name: string;
@@ -12,7 +12,7 @@ export interface Transport {
 
 export interface TransportConfig {
   name: string;
-  level?: LogLevel[];
+  level?: LevelName[];
   silent?: boolean;
   /** Receives delivery failures. Defaults to logging them with console.error. */
   onError?: LogErrorHandler;
@@ -58,9 +58,9 @@ export interface ConsoleTransportConfig extends TransportConfig {
   useStdout?: boolean;
   /**
    * Write once per event-loop turn (or once this many characters wait) instead
-   * of once per line. `true` means 16 KiB. Pending lines are written on exit and
-   * after an uncaught exception, but lost if the process is killed. Node and
-   * Bun only. Off by default.
+   * of once per line. `true` means 16 KiB. Pending lines are written on exit,
+   * after an uncaught exception and on SIGTERM and SIGINT, but lost on SIGKILL.
+   * Node and Bun only. Off by default.
    */
   buffer?: boolean | number;
 }
