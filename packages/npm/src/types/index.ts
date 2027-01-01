@@ -7,4 +7,4 @@ export type {
   BrowserTransportConfig,
   ConsoleTransportConfig
 } from './transport.js';
-export type { Logger, LogTimer, LoggerFactory } from './logger.js';
+export type { Logger, LoggerWithLevels, LogTimer, LoggerFactory } from './logger.js';

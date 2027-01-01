@@ -7,9 +7,10 @@ import {
   getAutoConfig,
   ssrConfig,
   csrConfig 
-} from '../src/core/index.js';describe("SSR/CSR Logger Configurations", () => {
+} from '../src/core/index.js';
+
+describe("SSR/CSR Logger Configurations", () => {
   test("SSR config should have correct default settings", () => {
-    // Colors enabled in development (!isProduction()), disabled in production
     expect(typeof ssrConfig.enableColors).toBe('boolean'); // Value depends on environment
     expect(ssrConfig.enableSyntaxHighlighting).toBe(true); // Keep for object formatting - useful for debugging
     expect(ssrConfig.enableTimestamp).toBe(true); // Essential for server logs

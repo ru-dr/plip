@@ -1,5 +1,5 @@
 import type { Logger } from '../types/logger.js';
-import { REDACTED } from './shared.js';
+import { REDACTED } from '../utils/constants.js';
 
 export interface RequestLike {
   method: string;

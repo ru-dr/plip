@@ -6,7 +6,7 @@ stderr going to a file on disk. bombardier, pinned to other cores, warms the
 server up, then measures it with 64 keep-alive connections. Afterwards the log
 file must hold one "request handled" line per request served, or the run fails.
 
-Usage: python3 run_app.py [--runs 3] [--only node-none,plip] [--duration 15] [--warmup 10]
+Usage: python3 run_app.py [--runs 3] [--only node-none,plip] [--duration 15] [--warmup 10] [--merge]
 """
 import argparse
 import glob
@@ -22,6 +22,9 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BENCH = os.path.dirname(ROOT)
+sys.path.insert(0, BENCH)
+from common import add_merge_flag, merge_rows, spread_pct, write_results  # noqa: E402
+
 OUT_DIR = os.path.join(ROOT, ".out")
 BOMBARDIER = os.path.join(ROOT, "bin", "bombardier")
 SERVER_CPU = "2"
@@ -50,6 +53,7 @@ APPS = [
     ("winston", "Node.js", "winston", NODE),
     ("plip-buffered", "Node.js", "plip-buffered", NODE),
     ("pino-buffered", "Node.js", "pino-buffered", NODE),
+    ("pino-sync", "Node.js", "pino-sync", NODE),
     ("go-none", "Go", "none", GO),
     ("zap", "Go", "zap", GO),
     ("zerolog", "Go", "zerolog", GO),
@@ -151,6 +155,18 @@ def run_once(app, args):
     }
 
 
+def merge(old, new):
+    """`old` with the rows of `new` replaced or added, in APPS order."""
+    if old["runs"] != new["runs"] or old["load"] != new["load"]:
+        raise RuntimeError("--merge needs the same --runs, --warmup and --duration as the existing results")
+    order = {a[0]: i for i, a in enumerate(APPS)}
+    return {
+        **old,
+        "reruns": {**old.get("reruns", {}), **{r["language"]: {"date": new["date"]} for r in new["results"]}},
+        "results": merge_rows(old, new, key=lambda r: r["id"], order=lambda r: order[r["id"]]),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=3)
@@ -158,6 +174,7 @@ def main():
     ap.add_argument("--warmup", type=int, default=10)
     ap.add_argument("--only", default="")
     ap.add_argument("--output", default=os.path.join(ROOT, "results.json"))
+    add_merge_flag(ap)
     args = ap.parse_args()
 
     apps = [a for a in APPS if not args.only or a[0] in args.only.split(",")]
@@ -180,7 +197,7 @@ def main():
             "language": language,
             "logger": logger,
             "rps": statistics.median(rps),
-            "spread_pct": (max(rps) - min(rps)) / statistics.median(rps) * 100,
+            "spread_pct": spread_pct(rps),
             "p50_ms": statistics.median(x["p50_ms"] for x in runs),
             "p99_ms": statistics.median(x["p99_ms"] for x in runs),
             "peak_rss_mb": statistics.median(x["peak_rss_mb"] for x in runs),
@@ -194,9 +211,8 @@ def main():
                  "server_cpus": SERVER_CPU, "loadgen_cpus": LOADGEN_CPUS, "tool": "bombardier"},
         "results": results,
     }
-    with open(args.output, "w") as f:
-        json.dump(doc, f, indent=2)
-    print(f"wrote {args.output} in {doc['duration_sec']}s")
+    write_results(args.output, doc, merge if args.merge else None)
+    print(f"wrote {args.output} in {round(time.time() - started)}s")
 
 
 if __name__ == "__main__":

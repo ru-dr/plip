@@ -1,24 +1,11 @@
-import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, test, expect } from 'bun:test';
 import { loggerFactory } from '../src/core/factory.js';
 import { ConsoleTransport, BrowserTransport } from '../src/transports/index.js';
 import { createReactLogger, NextJSAdapter } from '../src/adapters/index.js';
+import { captureConsole } from './helpers.js';
 
 describe('Integration Tests', () => {
-  const originalConsole = { log: console.log, warn: console.warn, error: console.error };
-  let logs: string[];
-
-  beforeEach(() => {
-    logs = [];
-    console.log = (...args: any[]) => {
-      logs.push(args.join(' '));
-    };
-    // warn and error fall back to console.warn / console.error.
-    console.warn = console.error = console.log;
-  });
-
-  afterEach(() => {
-    Object.assign(console, originalConsole);
-  });
+  const logs = captureConsole();
 
   describe('Logger Factory Integration', () => {
     test('should create logger with default configuration', () => {

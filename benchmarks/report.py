@@ -42,6 +42,9 @@ def main():
     w(f"Measured {doc['date']} on {m['cpu']} ({m['cores']} threads, {m['memory_gb']} GB), {m['os']}, "
       f"logs written to a file on {m['filesystem']}. Median of {doc['runs']} runs, each logger in a fresh process.\n")
 
+    for lang, rerun in doc.get("reruns", {}).items():
+        w(f"The {lang} rows were measured again on {rerun['date']} ({rerun['os']}), all in one session.\n")
+
     w("Time per call is wall-clock time. CPU per call is the process's user + system CPU over the same loop, "
       "across every thread (garbage collector, JIT compiler, I/O), so it can be higher than the wall-clock time.\n")
     w("## Summary\n")

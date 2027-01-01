@@ -1,18 +1,15 @@
-// Dummy checkout service. Usage: PORT=8080 node app.mjs <none|plip|plip-buffered|pino|pino-buffered|winston>
+// Dummy checkout service. Usage: PORT=8080 node app.mjs <none|plip|plip-buffered|pino|pino-buffered|pino-sync|winston>
 // Every request gets a child logger bound to its trace id and logs one line with
 // six fields; every 50th request also logs an error with a fresh stack trace.
 import http from 'node:http';
+import { createPinoLogger, createPlipLogger } from '../../node/loggers.mjs';
 
 const loggerName = process.argv[2];
 
 async function makeRoot(name) {
   if (name === 'none') return null;
-  if (name === 'plip' || name === 'plip-buffered') {
-    const { createPlip } = await import('@ru-dr/plip');
-    const l = createPlip({
-      enableStructuredOutput: true, enableColors: false, enableTimestamp: true, minLevel: 'info',
-      ...(name === 'plip-buffered' ? { bufferOutput: true } : {}),
-    });
+  if (name.startsWith('plip')) {
+    const l = await createPlipLogger(name);
     // Exiting through process.exit() runs plip's exit hook, which writes the buffer.
     if (name === 'plip-buffered') process.on('SIGTERM', () => process.exit(0));
     return (bound) => {
@@ -20,10 +17,8 @@ async function makeRoot(name) {
       return { info: (m, f) => c.info(m, f), error: (m, e) => c.error(m, e) };
     };
   }
-  if (name === 'pino' || name === 'pino-buffered') {
-    const { default: pino } = await import('pino');
-    const dest = name === 'pino-buffered' ? pino.destination({ dest: 1, minLength: 8192, sync: false }) : undefined;
-    const l = pino({ level: 'info', base: null, timestamp: pino.stdTimeFunctions.isoTime }, dest);
+  if (name.startsWith('pino')) {
+    const { logger: l, dest } = await createPinoLogger(name);
     if (dest) process.on('SIGTERM', () => { dest.flushSync(); process.exit(0); });
     return (bound) => {
       const c = l.child(bound);

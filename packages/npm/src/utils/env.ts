@@ -1,15 +1,13 @@
-/** Reads an env variable without assuming `process` exists, so browser bundles without a shim don't throw. */
+/** Safe in browser bundles, where `process` may not exist. */
 function getEnv(name: string): string | undefined {
   if (typeof process === "undefined" || !process.env) return undefined;
   return process.env[name];
 }
 
-/** True unless `NODE_ENV` is `production`. */
 export function isDevelopment(): boolean {
   return getEnv("NODE_ENV") !== "production";
 }
 
-/** True when `NODE_ENV` is `production`. */
 export function isProduction(): boolean {
   return getEnv("NODE_ENV") === "production";
 }

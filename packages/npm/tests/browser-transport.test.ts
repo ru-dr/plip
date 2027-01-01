@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { BrowserTransport } from '../src/transports/browser.js';
-import type { FormattedLogEntry, LogLevel } from '../src/types/config.js';
+import { makeEntry } from './helpers.js';
 
 class FakeStorage {
   private data = new Map<string, string>();
@@ -18,18 +18,6 @@ class FakeStorage {
   removeItem(key: string): void {
     this.data.delete(key);
   }
-}
-
-function entry(message: string, level: LogLevel = 'info', fields?: Record<string, unknown>): FormattedLogEntry {
-  return {
-    level,
-    message,
-    formattedMessage: `[${level.toUpperCase()}] ${message}`,
-    timestamp: new Date('2024-01-01T00:00:00.000Z'),
-    fields,
-    requestId: 'req-1',
-    args: [message],
-  };
 }
 
 describe('BrowserTransport', () => {
@@ -67,7 +55,7 @@ describe('BrowserTransport', () => {
   test('prints the pre-formatted message by default', () => {
     const transport = new BrowserTransport({ name: 'browser' });
 
-    transport.log(entry('hello'));
+    transport.log(makeEntry('hello'));
 
     expect(logs).toEqual(['[INFO] hello']);
     expect(groups).toHaveLength(0);
@@ -76,7 +64,7 @@ describe('BrowserTransport', () => {
   test('groups output when fields are present and grouping is enabled', () => {
     const transport = new BrowserTransport({ name: 'browser', enableConsoleGroup: true });
 
-    transport.log(entry('grouped', 'warn', { userId: 7 }));
+    transport.log(makeEntry('grouped', 'warn', { userId: 7 }));
 
     expect(groups).toEqual(['WARN: grouped']);
     expect(logs.join(' ')).toContain('Request ID:');
@@ -85,7 +73,7 @@ describe('BrowserTransport', () => {
   test('does not group when the fields are empty', () => {
     const transport = new BrowserTransport({ name: 'browser', enableConsoleGroup: true });
 
-    transport.log(entry('plain', 'info', {}));
+    transport.log(makeEntry('plain', 'info', {}));
 
     expect(groups).toHaveLength(0);
     expect(logs).toEqual(['[INFO] plain']);
@@ -94,7 +82,7 @@ describe('BrowserTransport', () => {
   test('persists entries to localStorage and reads them back', () => {
     const transport = new BrowserTransport({ name: 'browser', useLocalStorage: true });
 
-    transport.log(entry('stored', 'error', { a: 1 }));
+    transport.log(makeEntry('stored', 'error', { a: 1 }));
 
     expect(transport.getLogs()).toEqual([
       {
@@ -115,7 +103,7 @@ describe('BrowserTransport', () => {
       storageKey: 'my-logs',
     });
 
-    transport.log(entry('keyed'));
+    transport.log(makeEntry('keyed'));
 
     expect(storage.getItem('my-logs')).not.toBeNull();
     expect(storage.getItem('plip-logs')).toBeNull();
@@ -129,7 +117,7 @@ describe('BrowserTransport', () => {
     });
 
     for (let i = 0; i < 50; i++) {
-      transport.log(entry(`entry-${i}`));
+      transport.log(makeEntry(`entry-${i}`));
     }
 
     const stored = transport.getLogs();
@@ -150,7 +138,7 @@ describe('BrowserTransport', () => {
       maxStorageSize: 10,
     });
 
-    transport.log(entry('a'.repeat(200)));
+    transport.log(makeEntry('a'.repeat(200)));
 
     expect(transport.getLogs()).toHaveLength(1);
   });
@@ -165,14 +153,14 @@ describe('BrowserTransport', () => {
 
     storage.failOnSet = true;
 
-    expect(() => transport.log(entry('boom'))).not.toThrow();
+    expect(() => transport.log(makeEntry('boom'))).not.toThrow();
     expect(errors).toHaveLength(1);
   });
 
   test('clearLogs removes the stored entries', () => {
     const transport = new BrowserTransport({ name: 'browser', useLocalStorage: true });
 
-    transport.log(entry('one'));
+    transport.log(makeEntry('one'));
     transport.clearLogs();
 
     expect(transport.getLogs()).toEqual([]);
@@ -182,7 +170,7 @@ describe('BrowserTransport', () => {
   test('does not touch storage when useLocalStorage is off', () => {
     const transport = new BrowserTransport({ name: 'browser' });
 
-    transport.log(entry('unstored'));
+    transport.log(makeEntry('unstored'));
 
     expect(storage.getItem('plip-logs')).toBeNull();
     expect(transport.getLogs()).toEqual([]);

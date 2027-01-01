@@ -6,6 +6,7 @@ export type {
   BrowserTransportConfig,
   ConsoleTransportConfig,
   Logger,
+  LoggerWithLevels,
   LogTimer,
   LoggerFactory
 } from "./types/index.js";

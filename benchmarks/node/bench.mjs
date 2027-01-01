@@ -2,23 +2,16 @@
 // Logs go to stdout (and stderr); the runner redirects both to a file.
 // Elapsed and CPU nanoseconds for the timed part are written to $BENCH_RESULT.
 import { writeFileSync } from 'node:fs';
+import { createPinoLogger, createPlipLogger } from './loggers.mjs';
 
 const [, , loggerName, scenario, nArg, warmupArg] = process.argv;
 const N = Number(nArg);
 const WARMUP = Number(warmupArg);
-const level = 'info';
 
 async function makeLogger(name) {
-  if (name === 'plip' || name === 'plip-buffered' || name === 'plip-3.0.0') {
+  if (name.startsWith('plip')) {
     // plip-3.0.0 is the published release, for before/after comparisons.
-    const { createPlip } = await import(name === 'plip-3.0.0' ? 'plip300' : '@ru-dr/plip');
-    const l = createPlip({
-      enableStructuredOutput: true,
-      enableColors: false,
-      enableTimestamp: true,
-      minLevel: level,
-      ...(name === 'plip-buffered' ? { bufferOutput: true } : {}),
-    });
+    const l = await createPlipLogger(name, {}, name === 'plip-3.0.0' ? 'plip300' : undefined);
     return {
       info: (msg, f) => (f ? l.info(msg, f) : l.info(msg)),
       error: (msg, err) => l.error(msg, err),
@@ -30,11 +23,8 @@ async function makeLogger(name) {
       flush: () => l.flush(),
     };
   }
-  if (name === 'pino' || name === 'pino-buffered') {
-    const { default: pino } = await import('pino');
-    // Default: synchronous writes to fd 1. Buffered: 8 KiB batches (sonic-boom's limit is under 16 KiB).
-    const dest = name === 'pino-buffered' ? pino.destination({ dest: 1, minLength: 8192, sync: false }) : undefined;
-    const l = pino({ level, base: null, timestamp: pino.stdTimeFunctions.isoTime }, dest);
+  if (name.startsWith('pino')) {
+    const { logger: l } = await createPinoLogger(name);
     return {
       info: (msg, f) => (f ? l.info(f, msg) : l.info(msg)),
       error: (msg, err) => l.error({ err }, msg),
@@ -50,7 +40,7 @@ async function makeLogger(name) {
     const { default: winston } = await import('winston');
     const { combine, timestamp, errors, json } = winston.format;
     const l = winston.createLogger({
-      level,
+      level: 'info',
       format: combine(errors({ stack: true }), timestamp(), json()),
       transports: [new winston.transports.Console()],
     });

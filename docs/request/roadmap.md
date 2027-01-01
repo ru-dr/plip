@@ -4,7 +4,7 @@ This page outlines the current features, planned enhancements, and version histo
 
 ## Current Version
 
-**Plip v3.0.0** (Released December 2026)
+**Plip v3.1.0** (Released January 2027)
 
 ## Feature Overview
 
@@ -17,9 +17,12 @@ This page outlines the current features, planned enhancements, and version histo
 - Full TypeScript support
 - Environment-aware logging (Node.js, Bun, Deno, Browser; dev/prod modes)
 - Customizable themes (per-level colors)
-- Transport system (console, file, browser, remote)
+- Transport system (console, file with size-based rotation, browser, remote)
 - Performance timers via `startTimer()`
 - Severity threshold via `minLevel`, transport error reporting via `onError`
+- Custom levels via `customLevels`, and `setMinLevel()` to change the threshold of a running logger
+- Redaction of sensitive fields via `redact`, field conversion via `serializers`
+- Buffered console output via `bufferOutput`
 - `flush()` to drain all transports
 - Structured output: one flat JSON record per entry, shared by the console, file, remote and browser sinks
 - Zero-configuration setup
@@ -42,7 +45,6 @@ This page outlines the current features, planned enhancements, and version histo
 
 - Built-in metrics collection
 - React Native support
-- Rotating file transport
 
 ### Future Releases
 
@@ -56,7 +58,18 @@ This page outlines the current features, planned enhancements, and version histo
 
 ## Version History
 
-### v3.0.0 (Current) - December 2026
+### v3.1.0 (Current) - January 2027
+
+- `redact`, `serializers` and `customLevels` options
+- `setMinLevel()` changes the threshold of a running logger and its children
+- Buffered output is written on SIGTERM and SIGINT
+
+### v3.0.1 - December 2026
+
+- `bufferOutput` option for batched console output
+- Circular references, BigInt and error causes are logged safely
+
+### v3.0.0 - December 2026
 
 Breaking: JSON output is one flat record (`timestamp? level message requestId? <fields...> err?`)
 with no `context` key, `LogEntry.context` replaced by `fields` and `err`, text log files

@@ -1,7 +1,7 @@
 import type { Transport, TransportConfig } from '../types/transport.js';
 import type { FormattedLogEntry, LogErrorHandler, LogLevel } from '../types/config.js';
 
-const RESOLVED: Promise<void> = Promise.resolve();
+export const RESOLVED: Promise<void> = Promise.resolve();
 const noop = (): void => {};
 
 function reportTransportError(error: unknown, transportName: string, onError?: LogErrorHandler): void {
@@ -81,7 +81,7 @@ export class TransportManager {
     return this.dispatch(entry, onError);
   }
 
-  /** Delivers synchronously; allocates a promise only if some transport returns one. */
+  /** Allocates a promise only if some transport returns one. */
   dispatch(entry: FormattedLogEntry, onError?: LogErrorHandler): Promise<void> {
     let promises: Promise<void>[] | undefined;
 
@@ -103,7 +103,6 @@ export class TransportManager {
     return promises.length === 1 ? promises[0]! : Promise.all(promises).then(noop);
   }
 
-  /** Resolves once every transport has drained its pending work. */
   async flush(): Promise<void> {
     await Promise.all(this.inFlight);
 

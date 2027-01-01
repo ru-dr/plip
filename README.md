@@ -10,7 +10,7 @@
 
 A TypeScript logger: coloured lines while you build, one flat JSON record per call once you ship.
 
-[![npm](https://shieldcn.dev/badge/npm-v3.0.0-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/@ru-dr/plip)
+[![npm](https://shieldcn.dev/badge/npm-v3.1.0-CB3837.svg?logo=npm&logoColor=white)](https://www.npmjs.com/package/@ru-dr/plip)
 [![TypeScript](https://shieldcn.dev/badge/TypeScript-5-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Dependencies](https://shieldcn.dev/badge/dependencies-0-black.svg)](packages/npm/package.json)
 [![License](https://shieldcn.dev/badge/license-MIT-black.svg)](LICENSE)
@@ -155,6 +155,9 @@ Customize Plip to fit your needs:
 | `minLevel` | `LogLevel` | `undefined` | Severity threshold - levels ranked below it are dropped |
 | `enableTimestamp` | `boolean` | `false` | Prefix lines with an ISO-8601 timestamp; adds `timestamp` to structured output |
 | `enableStructuredOutput` | `boolean` | `false` | Print one JSON record per entry instead of the text line |
+| `customLevels` | `Record<string, number>` | `undefined` | Extra levels and their severity, such as `{ fatal: 70 }` |
+| `redact` | `string[] \| RedactOptions` | `undefined` | Hide sensitive fields by path, such as `user.token` |
+| `serializers` | `Record<string, (value) => unknown>` | `undefined` | Convert fields by name before they are logged |
 | `includeRequestId` | `boolean` | `false` | Add a `requestId` to each entry |
 | `includeContext` | `boolean` | `true` | Merge the logger's context into each entry's fields |
 | `onError` | `LogErrorHandler` | `console.error` | Called when a transport throws or rejects |
@@ -200,6 +203,8 @@ const prodLogger = plip.levels('warn', 'error').withColors(false);
 - `.levels(...levels)` - Filter enabled log levels
 - `.minLevel(level)` - Set a severity threshold
 - `.silent()` - Suppress all output
+
+`logger.setMinLevel(level)` changes the threshold of a logger in use, along with its parent and children.
 
 `logger.flush()` returns a promise that resolves once every attached transport has drained - useful before a process exits.
 

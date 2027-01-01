@@ -12,8 +12,11 @@ interface PlipConfig {
   enableColors?: boolean;
   enableSyntaxHighlighting?: boolean;
   theme?: Partial<PlipTheme>;
-  enabledLevels?: LogLevel[]; // Explicit allowlist of levels
-  minLevel?: LogLevel; // Severity threshold; levels ranked below it are dropped
+  enabledLevels?: LevelName[]; // Explicit allowlist of levels
+  minLevel?: LevelName; // Severity threshold; levels ranked below it are dropped
+  customLevels?: Record<string, number>; // Extra levels and their severity
+  redact?: string[] | RedactOptions; // Hides sensitive fields
+  serializers?: Record<string, (value: any) => unknown>; // Converts fields by name
   devOnly?: boolean;
   // Enhanced configuration for better SSR/CSR support
   enableTimestamp?: boolean; // For server logs with timing information
@@ -204,11 +207,11 @@ A `requestId` in the context is still used for `includeRequestId` when this is `
 - `error`: Red
 - `trace`: Blue
 
-#### `enabledLevels?: LogLevel[]`
+#### `enabledLevels?: LevelName[]`
 
 Specifies which log levels are active and will produce output.
 
-- **Type**: `LogLevel[] | undefined`
+- **Type**: `LevelName[] | undefined`
 - **Default**: All levels enabled
 - **Description**: Only levels included in this array will generate output
 
@@ -231,11 +234,11 @@ const minimalLogger = createPlip({
 
 `enabledLevels` is not hierarchical: listing `error` does not implicitly enable `warn`. For the conventional "warn and above" behaviour, use `minLevel`.
 
-#### `minLevel?: LogLevel`
+#### `minLevel?: LevelName`
 
 A severity threshold. Levels ranked below it are dropped.
 
-- **Type**: `LogLevel | undefined`
+- **Type**: `LevelName | undefined`
 - **Default**: unset (no threshold)
 - **Description**: Combined with `enabledLevels` when both are set — a message must pass both filters
 
@@ -288,6 +291,78 @@ logger.addTransport(new RemoteTransport({
 
 Keep the handler cheap and non-throwing, and never log back through the same logger — that risks an error loop.
 
+#### `customLevels?: Record<string, number>`
+
+Adds levels to the seven built-in ones. Each name becomes a method on the logger and its children.
+
+- **Type**: `Record<string, number> | undefined`, from the level's name to its severity
+- **Default**: unset
+
+```typescript
+const logger = createPlip({ customLevels: { fatal: 70, notice: 45 } });
+
+logger.fatal('Out of disk space'); // [FATAL] Out of disk space
+```
+
+Severities use the same scale as the [built-in levels](/guide/log-levels#the-severity-table), so `minLevel` works with custom levels. Levels from 50 up are written to stderr. Custom levels are enabled unless you set `enabledLevels`, in which case list them there. In text output they use the color of the closest built-in level below them.
+
+A name that is already a logger method, such as `info` or `child`, throws when the logger is created.
+
+#### `redact?: string[] | RedactOptions`
+
+Hides sensitive values in logged objects and context.
+
+- **Type**: a list of paths, or `{ paths, censor?, remove? }`
+- **Default**: unset
+
+```typescript
+const logger = createPlip({
+  enableStructuredOutput: true,
+  redact: ['password', 'user.token', 'items[*].card', 'req.headers["x-api-key"]'],
+});
+
+logger.info('login', { user: { id: 7, token: 'abc' } });
+// {"level":"info","message":"login","user":{"id":7,"token":"[REDACTED]"}}
+```
+
+| Path | Matches |
+|---|---|
+| `password` | The top-level field |
+| `user.token` | A nested field |
+| `items[*].card` | `card` in every item of an array |
+| `*.secret` | `secret` one level down, under any key |
+| `headers["x-api-key"]` | A key with special characters |
+| `err.config.auth` | A property of an `Error` argument |
+
+`*` stands for exactly one level, so `password` does not match `user.password`. List each depth you need.
+
+`censor` replaces `[REDACTED]` with your own text, or with the result of a function that gets the value and its path. `remove: true` leaves the key out.
+
+```typescript
+redact: { paths: ['card'], censor: (value) => '…' + String(value).slice(-4) }
+```
+
+Redaction applies to text and JSON output and to every transport. Your own objects are not changed. It does not look inside strings, so `` logger.info(`token ${token}`) `` still writes the token. An invalid path throws when the logger is created.
+
+#### `serializers?: Record<string, (value: any) => unknown>`
+
+Converts top-level fields by name before they are logged, in arguments and in context. Serializers run before `redact`.
+
+- **Type**: `Record<string, FieldSerializer> | undefined`
+- **Default**: unset
+
+```typescript
+const logger = createPlip({
+  serializers: { req: (req) => ({ method: req.method, url: req.url }) },
+});
+
+app.get('/', (req, res) => logger.info('request', { req }));
+```
+
+If a serializer throws, the field is written as `"[Unserializable: <reason>]"`. Errors passed as arguments are not affected.
+
+Loggers without `redact` or `serializers` are as fast as before these options existed. In our tests redacting one top-level field added about 24% to the time per line, and a field three levels deep about 44%.
+
 #### `bufferOutput?: boolean | number`
 
 Buffers the default console output.
@@ -296,17 +371,15 @@ Buffers the default console output.
 - **Default**: unset (off): every line is written as soon as it is logged
 - **Description**: Collects lines and writes them to stdout and stderr once per event-loop turn, or as soon as the buffer holds this many characters. `true` means 16 KiB.
 
-One write per line is most of what a log line costs, so buffering is much faster under load. In the [benchmarks](/guide/benchmarks), buffered plip writes 2.5 to 5.5 times as many lines a second as unbuffered plip. An HTTP service that logs every request kept 83% of its no-logging throughput with buffering, against 70% without.
+One write per line is most of what a log line costs, so buffering is much faster under load. In the [benchmarks](/guide/benchmarks), buffered plip writes 2.8 to 4.9 times as many lines a second as unbuffered plip. An HTTP service that logs every request kept 86% of its no-logging throughput with buffering, against 66% without.
 
 ```typescript
 const logger = createPlip({ enableStructuredOutput: true, bufferOutput: true });
-
-// Lines still in the buffer are written on a normal exit and after an uncaught
-// exception. A signal ends the process without that, so exit through it:
-process.on('SIGTERM', () => process.exit(0));
 ```
 
-Lines still in the buffer are lost if the process is killed outright: SIGKILL, the out-of-memory killer, or a signal with no handler (Node exits on SIGTERM and SIGINT without running exit hooks). At most one event-loop turn's worth of lines is at risk. Leave buffering off when every line must survive a hard kill. `logger.flush()` writes the buffer immediately.
+Lines still in the buffer are written on a normal exit, on `process.exit()`, after an uncaught exception, and on SIGTERM and SIGINT. You don't need a signal handler for that. If your app has one, plip writes its lines first and leaves the shutdown to your handler. If it has none, the signal ends the process as usual. Before 3.1, signals needed `process.on('SIGTERM', () => process.exit(0))`.
+
+Lines still in the buffer are lost on SIGKILL, which includes the out-of-memory killer, on `process.abort()`, and on signals other than SIGTERM and SIGINT that your app doesn't handle. At most one event-loop turn's worth of lines is at risk. Leave buffering off when every line must survive a hard kill. `logger.flush()` writes the buffer immediately.
 
 Node.js and Bun only. In browsers, Deno and edge runtimes the console is used directly and this option has no effect. It also applies only to the console transport that `createPlip` adds. For a transport you create, use `ConsoleTransportConfig.buffer`.
 
@@ -419,7 +492,7 @@ const DEFAULT_CONFIG: ResolvedPlipConfig = {
 };
 ```
 
-This object is exported as `defaultConfig`. `minLevel`, `onError` and `bufferOutput` are absent because "unset" is meaningful for them: no threshold, `console.error` reporting and unbuffered output respectively. That is what `ResolvedPlipConfig` expresses — every presentation option resolved, those three still optional.
+This object is exported as `defaultConfig`. `minLevel`, `onError`, `bufferOutput`, `customLevels`, `redact` and `serializers` are absent because "unset" is meaningful for them. In `ResolvedPlipConfig` every other option is resolved and these stay optional.
 
 ## Configuration Handling
 

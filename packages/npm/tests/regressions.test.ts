@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, test, expect } from 'bun:test';
 import { createPlip } from '../src/core/index.js';
 import { FileTransport } from '../src/transports/file.js';
 import { TextFormatter } from '../src/formatters/text.js';
@@ -8,27 +8,10 @@ import type { FormattedLogEntry, LogLevel } from '../src/types/config.js';
 import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { captureConsole } from './helpers.js';
 
 describe('Regressions', () => {
-  let consoleLogs: string[] = [];
-  const originalLog = console.log;
-  const originalWarn = console.warn;
-  const originalError = console.error;
-
-  beforeEach(() => {
-    consoleLogs = [];
-    console.log = (...args: any[]) => {
-      consoleLogs.push(args.join(' '));
-    };
-    // warn and error fall back to console.warn / console.error.
-    console.warn = console.error = console.log;
-  });
-
-  afterEach(() => {
-    console.log = originalLog;
-    console.warn = originalWarn;
-    console.error = originalError;
-  });
+  const consoleLogs = captureConsole();
 
   test('undefined, function and symbol arguments render as empty, not "undefined"', () => {
     const logger = createPlip({ devOnly: false, enableColors: false });
@@ -166,25 +149,7 @@ describe('Regressions', () => {
 });
 
 describe('Configuration flags', () => {
-  let consoleLogs: string[] = [];
-  const originalLog = console.log;
-  const originalWarn = console.warn;
-  const originalError = console.error;
-
-  beforeEach(() => {
-    consoleLogs = [];
-    console.log = (...args: any[]) => {
-      consoleLogs.push(args.join(' '));
-    };
-    // warn and error fall back to console.warn / console.error.
-    console.warn = console.error = console.log;
-  });
-
-  afterEach(() => {
-    console.log = originalLog;
-    console.warn = originalWarn;
-    console.error = originalError;
-  });
+  const consoleLogs = captureConsole();
 
   test('enableTimestamp prefixes an ISO timestamp', () => {
     createPlip({ devOnly: false, enableColors: false, enableTimestamp: true }).info('hello');

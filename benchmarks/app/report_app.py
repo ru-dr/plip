@@ -22,6 +22,9 @@ def main():
       f"{load['tool']} on other cores, {load['warmup_sec']} s warmup then {load['measure_sec']} s measured. "
       f"Median of {doc['runs']} runs, each in a fresh server process.\n")
 
+    for lang, rerun in doc.get("reruns", {}).items():
+        w(f"The {lang} rows were measured again on {rerun['date']}, all in one session.\n")
+
     w("## Cost of logging\n")
     w("Throughput with each logger as a share of the same app with logging off. Higher is better. "
       "This is the number that compares across languages.\n")
@@ -32,7 +35,7 @@ def main():
         b = base[r["language"]]
         name = f"**{r['logger']}**" if r["logger"] == "plip" else r["logger"]
         w(f"| {name} | {r['language']} | {r['rps'] / b['rps'] * 100:.0f}% | {k(r['rps'])} | {k(b['rps'])} | "
-          f"+{r['p50_ms'] - b['p50_ms']:.2f} ms | +{r['p99_ms'] - b['p99_ms']:.2f} ms |")
+          f"{r['p50_ms'] - b['p50_ms']:+.2f} ms | {r['p99_ms'] - b['p99_ms']:+.2f} ms |")
     w("")
 
     for lang in base:

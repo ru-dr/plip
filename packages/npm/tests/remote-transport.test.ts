@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { RemoteTransport } from '../src/transports/remote.js';
-import type { FormattedLogEntry, LogLevel } from '../src/types/config.js';
+import type { LogLevel } from '../src/types/config.js';
+import { makeEntry } from './helpers.js';
 
 interface Call {
   url: string;
@@ -10,17 +11,7 @@ interface Call {
 
 const originalFetch = globalThis.fetch;
 
-function entry(message: string, level: LogLevel = 'info'): FormattedLogEntry {
-  return {
-    level,
-    message,
-    formattedMessage: `[${level.toUpperCase()}] ${message}`,
-    timestamp: new Date('2024-01-01T00:00:00.000Z'),
-    fields: { service: 'api' },
-    requestId: 'req-1',
-    args: [message],
-  };
-}
+const entry = (message: string, level?: LogLevel) => makeEntry(message, level, { service: 'api' });
 
 describe('RemoteTransport', () => {
   let calls: Call[] = [];

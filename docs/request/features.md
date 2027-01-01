@@ -178,15 +178,13 @@ plip.configure({
 ```
 
 #### 2. Custom Log Levels
-```typescript
-// PROPOSED API — not implemented. Plip's levels are a fixed set today:
-// info, warn, error, success, debug, trace, verbose.
-plip.addLevel('security', { 
-  priority: 15, 
-  color: 'red' 
-});
 
-plip.security("Suspicious activity detected", { userId, ip });
+Available through the [`customLevels`](/api/configuration#customlevels-record-string-number) option:
+
+```typescript
+const logger = createPlip({ customLevels: { security: 55 } });
+
+logger.security("Suspicious activity detected", { userId, ip });
 ```
 
 #### 3. Log Filtering and Sampling

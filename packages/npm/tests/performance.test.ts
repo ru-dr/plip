@@ -53,8 +53,8 @@ describe('Performance Tests', () => {
         expect(typeof usage.percentage).toBe('number');
         expect(usage.used).toBeGreaterThanOrEqual(0);
         expect(usage.total).toBeGreaterThan(0);
-        expect(usage.percentage).toBeGreaterThanOrEqual(0);
-        expect(usage.percentage).toBeLessThanOrEqual(100);
+        // Not capped at 100: Bun can report more heap used than its current total.
+        expect(usage.percentage).toBeCloseTo((usage.used / usage.total) * 100);
       }
     });
 

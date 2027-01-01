@@ -25,8 +25,9 @@ interface Logger {
   withColors(enabled?: boolean): Logger;
   withSyntaxHighlighting(enabled?: boolean): Logger;
   withContext(context: Record<string, any>): Logger;
-  levels(...levels: LogLevel[]): Logger;
-  minLevel(level: LogLevel): Logger;
+  levels(...levels: LevelName[]): Logger;
+  minLevel(level: LevelName): Logger;
+  setMinLevel(level: LevelName | undefined): void;
 
   // Transports
   addTransport(transport: Transport): Logger;
@@ -64,26 +65,52 @@ interface PlipConfig {
   enableColors?: boolean;
   enableSyntaxHighlighting?: boolean;
   theme?: Partial<PlipTheme>;
-  enabledLevels?: LogLevel[];
-  minLevel?: LogLevel;
+  enabledLevels?: LevelName[];
+  minLevel?: LevelName;
   devOnly?: boolean;
   enableTimestamp?: boolean;
   enableStructuredOutput?: boolean;
   includeRequestId?: boolean;
   includeContext?: boolean;
   onError?: LogErrorHandler;
+  customLevels?: Record<string, number>;
+  redact?: string[] | RedactOptions;
+  serializers?: Record<string, FieldSerializer>;
+  bufferOutput?: boolean | number;
 }
 ```
 
 See [Configuration API](/api/configuration) for detailed property descriptions.
 
-### `ResolvedPlipConfig`
-
-A `PlipConfig` with every presentation option resolved. `minLevel` and `onError` stay optional, because "unset" is meaningful for both.
+### `RedactOptions` and `FieldSerializer`
 
 ```typescript
-type ResolvedPlipConfig =
-  Required<Omit<PlipConfig, 'minLevel' | 'onError'>> & Pick<PlipConfig, 'minLevel' | 'onError'>;
+interface RedactOptions {
+  paths: string[];
+  censor?: string | ((value: unknown, path: string[]) => unknown); // default: '[REDACTED]'
+  remove?: boolean;
+}
+
+type FieldSerializer = (value: any) => unknown;
+```
+
+### `LoggerWithLevels<L>`
+
+What `createPlip()` returns when you pass `customLevels`: a `Logger` with a method for each custom level. Loggers derived from it keep those methods.
+
+```typescript
+const logger: LoggerWithLevels<'fatal'> = createPlip({ customLevels: { fatal: 70 } });
+logger.child({ id: 1 }).fatal('down');
+```
+
+### `ResolvedPlipConfig`
+
+A `PlipConfig` with every presentation option resolved. These stay optional, because "unset" is meaningful for them.
+
+```typescript
+type UnsetOptions = 'minLevel' | 'onError' | 'bufferOutput' | 'customLevels' | 'redact' | 'serializers';
+
+type ResolvedPlipConfig = Required<Omit<PlipConfig, UnsetOptions>> & Pick<PlipConfig, UnsetOptions>;
 ```
 
 This is the type of `defaultConfig`, `ssrConfig` and `csrConfig`, and what the `PlipLogger` constructor expects.
@@ -94,6 +121,9 @@ Union type of all available log levels.
 
 ```typescript
 type LogLevel = 'info' | 'warn' | 'error' | 'success' | 'debug' | 'trace' | 'verbose';
+
+// A built-in level or the name of a custom one
+type LevelName = LogLevel | (string & {});
 ```
 
 ### `LogErrorHandler`
@@ -139,7 +169,8 @@ What transports and formatters receive for each log call.
 
 ```typescript
 interface LogEntry {
-  level: LogLevel;
+  level: LogLevel;      // for a custom level, its name
+  severity?: number;    // custom levels only
   message: string;
   timestamp: Date;
   fields?: Record<string, unknown>;
@@ -158,7 +189,8 @@ The logger splits the call's arguments once:
 - `message`: string arguments and other non-object values, joined with one space. Arrays, class instances, `Date` and plain objects with a `toJSON` method are added as compact JSON. When there is no text but there is an error, `message` is the first error's message.
 - `fields`: the logger's context (when `includeContext` is on) merged with every plain-object argument, left to right, so later keys win. `undefined` when empty.
 - `err`: every `Error` argument as a `SerializedError`; an array when there are several. `undefined` when none.
-- `args`: the call's arguments, unchanged.
+- `args`: the call's arguments. Objects in them have `redact` and `serializers` applied.
+- `level`, `severity`: for a [custom level](/api/configuration#customlevels-record-string-number), its name and severity. `severity` is not set for built-in levels.
 - `formattedMessage`: the line the console prints, either the colored text line or the JSON record in structured mode.
 
 ### `SerializedError`
@@ -567,6 +599,10 @@ import type {
   LoggerFactory,
   PlipConfig,
   ResolvedPlipConfig,
+  RedactOptions,
+  FieldSerializer,
+  LevelName,
+  LoggerWithLevels,
   PlipTheme,
   ColorFn,
   LogLevel,
