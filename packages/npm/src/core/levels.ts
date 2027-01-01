@@ -1,9 +1,6 @@
 import type { LevelName, LogLevel } from '../types/config.js';
 
-/**
- * Severity ranking used by `minLevel`. `success` sits alongside `info`: it is a
- * presentation variant of the same severity, not a step above it.
- */
+/** Severity ranking used by `minLevel`. `success` ranks the same as `info`. */
 export const LOG_LEVEL_SEVERITY: Record<LogLevel, number> = {
   trace: 10,
   verbose: 20,
@@ -35,16 +32,14 @@ export function severityOf(level: LevelName, custom?: CustomLevels): number | un
   return custom && Object.hasOwn(custom, level) ? custom[level] : undefined;
 }
 
-/** Custom levels are on by default, unless the base list turns every level off. */
+/** Adds the custom levels, unless `levels` is empty because everything is off. */
 export function withCustomLevels(levels: LevelName[], custom: CustomLevels | undefined): LevelName[] {
   return custom && levels.length > 0 ? [...new Set([...levels, ...Object.keys(custom)])] : levels;
 }
 
-/** The built-in level whose colors a custom level borrows: the closest one that is not more severe. */
+const BY_SEVERITY_DESC = ['error', 'warn', 'info', 'debug', 'verbose'] as const;
+
+/** The most severe built-in level at or below `severity`; custom levels borrow its colors. */
 export function nearestLevel(severity: number): LogLevel {
-  if (severity >= LOG_LEVEL_SEVERITY.error) return 'error';
-  if (severity >= LOG_LEVEL_SEVERITY.warn) return 'warn';
-  if (severity >= LOG_LEVEL_SEVERITY.info) return 'info';
-  if (severity >= LOG_LEVEL_SEVERITY.debug) return 'debug';
-  return severity >= LOG_LEVEL_SEVERITY.verbose ? 'verbose' : 'trace';
+  return BY_SEVERITY_DESC.find(level => LOG_LEVEL_SEVERITY[level] <= severity) ?? 'trace';
 }

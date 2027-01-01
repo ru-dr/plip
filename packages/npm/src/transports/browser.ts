@@ -10,12 +10,9 @@ const DEFAULT_MAX_STORAGE_SIZE = 1024 * 1024;
 /** Logs to the browser console and optionally keeps recent entries in localStorage. */
 export class BrowserTransport extends BaseTransport<BrowserTransportConfig> {
   private readonly storage: Storage | null = null;
-  /**
-   * Serialized stored entries, oldest first, loaded once so a log call encodes
-   * only the new entry. `null` forces a reload from storage.
-   */
+  /** The stored entries as JSON, oldest first, so a log call encodes only the new one. */
   private parts: string[] | null = null;
-  /** Each part's length plus one separator, so the stored array is `partsLength + 1` long. */
+  /** Total length of `parts`, counting one separator each. */
   private partsLength = 0;
   private partsKey = '';
 
@@ -25,7 +22,6 @@ export class BrowserTransport extends BaseTransport<BrowserTransportConfig> {
       this.storage = (globalThis as { localStorage: Storage }).localStorage;
     }
   }
-
 
   private get storageKey(): string {
     return this.config.storageKey || DEFAULT_STORAGE_KEY;
@@ -89,8 +85,7 @@ export class BrowserTransport extends BaseTransport<BrowserTransportConfig> {
 
       storage.setItem(key, '[' + parts.join(',') + ']');
     } catch (error) {
-      // The cache may no longer match storage.
-      this.parts = null;
+      this.parts = null; // may no longer match storage
       this.reportError(error);
     }
   }

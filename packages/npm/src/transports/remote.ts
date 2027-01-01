@@ -27,7 +27,6 @@ export class RemoteTransport extends BaseTransport<RemoteTransportConfig> {
     (this.flushTimer as { unref?: () => void }).unref?.();
   }
 
-
   private get batchFull(): boolean {
     return this.batch.length >= (this.config.batchSize || DEFAULT_BATCH_SIZE);
   }

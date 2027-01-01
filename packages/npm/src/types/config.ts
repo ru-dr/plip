@@ -62,10 +62,9 @@ export interface PlipConfig {
   bufferOutput?: boolean | number;
 }
 
-/** Options that stay optional in a resolved config because "unset" is meaningful for them. */
+/** Options without a default. */
 type UnsetOptions = 'minLevel' | 'onError' | 'bufferOutput' | 'customLevels' | 'redact' | 'serializers';
 
-/** A config with every presentation option resolved. */
 export type ResolvedPlipConfig = Required<Omit<PlipConfig, UnsetOptions>> & Pick<PlipConfig, UnsetOptions>;
 
 export interface SerializedError {
@@ -78,19 +77,18 @@ export interface SerializedError {
   [property: string]: unknown;
 }
 
-/**
- * One log call, split once by the logger: `message` holds the text arguments,
- * `fields` the context merged with every plain-object argument (later keys
- * win), and `err` every `Error` argument (an array when there are several).
- */
+/** One log call, with its arguments sorted into `message`, `fields` and `err`. */
 export interface LogEntry {
   /** For a custom level, its name. */
   level: LogLevel;
   /** Set for custom levels only. */
   severity?: number;
+  /** The text arguments, joined by spaces. */
   message: string;
   timestamp: Date;
+  /** The context merged with every plain-object argument; later keys win. */
   fields?: Record<string, unknown>;
+  /** The `Error` argument, or an array when there are several. */
   err?: SerializedError | SerializedError[];
   requestId?: string;
   /** The call's arguments. Objects in them have `redact` and `serializers` applied. */

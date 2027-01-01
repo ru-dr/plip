@@ -2,11 +2,7 @@ import type { LogEntry, LogLevel, SerializedError } from '../types/config.js';
 import { toIsoString } from '../utils/time.js';
 import { safeStringify } from '../utils/safe-json.js';
 
-/**
- * The JSON form of a log entry, shared by structured console output,
- * `JsonFormatter`, `FileTransport`, `RemoteTransport` and `BrowserTransport`.
- * Fields sit at the top level between `requestId` and `err`.
- */
+/** The JSON form of a log entry. Fields sit at the top level between `requestId` and `err`. */
 export interface SerializedLogEntry {
   timestamp?: string;
   level: LogLevel;
@@ -49,10 +45,7 @@ function withoutReservedKeys(fields: Record<string, unknown>, requestId: string 
   return fields;
 }
 
-/**
- * Fields as the members of a JSON object, without braces: `"a":1,"b":2`, or ''
- * when none. Pass the request id that is written alongside, if any.
- */
+/** Fields as the members of a JSON object, without braces: `"a":1,"b":2`, or '' when none. */
 export function encodeFields(fields: Record<string, unknown> | undefined, requestId?: string): string {
   if (!fields) return '';
   const json = safeStringify(withoutReservedKeys(fields, requestId)) ?? '';
@@ -78,10 +71,7 @@ export function toJsonRecord(entry: LogEntry, options: JsonRecordOptions = {}): 
   return record;
 }
 
-/**
- * `toJsonRecord` as one compact JSON line. Built by concatenation so the key
- * order holds even for integer-like field names.
- */
+/** `toJsonRecord` as one line. Concatenated, so integer-like field names keep their place too. */
 export function formatJsonLine(entry: LogEntry, options: JsonRecordOptions = {}): string {
   const requestId = options.requestId !== false ? entry.requestId : undefined;
   return jsonLine(entry, options, options.fields !== false ? encodeFields(entry.fields, requestId) : '');
@@ -89,8 +79,7 @@ export function formatJsonLine(entry: LogEntry, options: JsonRecordOptions = {})
 
 /** `formatJsonLine` with the fields already encoded, so a logger can reuse its context's encoding. */
 export function jsonLine(entry: LogEntry, options: JsonRecordOptions, fieldsJson: string): string {
-  // Every member is written with a leading comma; the first one is dropped at the end.
-  let line = '';
+  let line = ''; // every member starts with a comma; the first is dropped at the end
   if (options.timestamp !== false) line += ',"timestamp":"' + toIsoString(entry.timestamp) + '"';
   if (options.level !== false) line += ',"level":"' + entry.level + '"';
   if (options.message !== false) line += ',"message":' + JSON.stringify(entry.message);

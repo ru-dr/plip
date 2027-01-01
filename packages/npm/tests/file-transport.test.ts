@@ -1,21 +1,12 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { FileTransport } from '../src/transports/file.js';
-import type { FormattedLogEntry, LogLevel } from '../src/types/config.js';
+import type { LogLevel } from '../src/types/config.js';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { makeEntry } from './helpers.js';
 
-function entry(message: string, level: LogLevel = 'info'): FormattedLogEntry {
-  return {
-    level,
-    message,
-    formattedMessage: `[${level.toUpperCase()}] ${message}`,
-    timestamp: new Date('2024-01-01T00:00:00.000Z'),
-    fields: { service: 'api' },
-    requestId: 'req-1',
-    args: [message],
-  };
-}
+const entry = (message: string, level?: LogLevel) => makeEntry(message, level, { service: 'api' });
 
 describe('FileTransport', () => {
   let dir: string;

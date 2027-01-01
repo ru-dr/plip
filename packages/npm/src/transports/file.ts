@@ -13,7 +13,6 @@ const DEFAULT_MAX_QUEUE_SIZE = 10_000;
 /** Appends entries to a file as JSON or plain text, with optional size-based rotation. Node and Bun only. */
 export class FileTransport extends BaseTransport<FileTransportConfig> {
   private readonly formatter: JsonFormatter | TextFormatter;
-  // At least 1: a zero-size queue would drop everything without ever reporting it.
   private readonly maxQueueSize: number;
   private queue: string[] = [];
   /** Entries dropped on a full queue since the last report. */
@@ -24,20 +23,17 @@ export class FileTransport extends BaseTransport<FileTransportConfig> {
   private fs: FsModule | null = null;
   private path: PathModule | null = null;
   private dirReady = false;
-  /** Bytes in the current file, tracked locally to avoid a stat per write; -1 until known. */
+  /** Bytes in the current file, tracked to avoid a stat per write; -1 until known. */
   private size = -1;
 
   constructor(config: FileTransportConfig) {
     super(config);
+    // A zero-size queue would drop everything without ever reporting it.
     this.maxQueueSize = Math.max(1, config.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE);
     this.formatter = config.format === 'json' ? new JsonFormatter() : new TextFormatter();
   }
 
-  /**
-   * Entries logged in the same tick share one write and one promise. The
-   * returned promise resolves once the entry is in the file, or with the
-   * pending write when the queue is full and the entry is dropped.
-   */
+  /** Entries logged in the same tick share one write and its promise. */
   log(entry: FormattedLogEntry): Promise<void> {
     if (this.queue.length < this.maxQueueSize) {
       this.queue.push(this.formatter.format(entry) + '\n');

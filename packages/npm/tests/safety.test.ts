@@ -1,16 +1,8 @@
 import { describe, test, expect } from 'bun:test';
-import { createPlip, JsonFormatter, formatObject } from '../src/index.js';
+import { JsonFormatter, formatObject } from '../src/index.js';
 import { safeStringify } from '../src/utils/safe-json.js';
-import type { FormattedLogEntry, PlipConfig } from '../src/types/config.js';
-import type { Logger } from '../src/types/logger.js';
-
-function capture(config: Partial<PlipConfig> = {}): { logger: Logger; entries: FormattedLogEntry[] } {
-  const entries: FormattedLogEntry[] = [];
-  const logger = createPlip({ devOnly: false, enableColors: false, ...config });
-  logger.clearTransports();
-  logger.addTransport({ name: 'capture', log: (e) => { entries.push(e); } });
-  return { logger, entries };
-}
+import type { FormattedLogEntry } from '../src/types/config.js';
+import { captureEntries } from './helpers.js';
 
 const line = (entries: FormattedLogEntry[], i = 0) => JSON.parse(entries[i]!.formattedMessage);
 
@@ -51,7 +43,7 @@ describe('safeStringify', () => {
 
 describe('log calls that used to throw', () => {
   test('a circular field writes a line instead of rejecting', async () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     const req: Record<string, unknown> = { url: '/x' };
     req['self'] = req;
 
@@ -60,13 +52,13 @@ describe('log calls that used to throw', () => {
   });
 
   test('a BigInt field writes a line instead of rejecting', async () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     await expect(logger.info('big', { n: 10n })).resolves.toBeUndefined();
     expect(line(entries)).toMatchObject({ message: 'big', n: '10' });
   });
 
   test('a circular context on a child logger writes a line', () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     const ctx: Record<string, unknown> = { svc: 'api' };
     ctx['self'] = ctx;
     logger.child({ ctx }).info('hello');
@@ -77,13 +69,13 @@ describe('log calls that used to throw', () => {
     class Node { next: Node | null = null; }
     const n = new Node();
     n.next = n;
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     logger.info('node', n);
     expect(entries[0]!.message).toBe('node {"next":"[Circular]"}');
   });
 
   test('text output renders BigInt and cycles too', () => {
-    const { logger, entries } = capture();
+    const { logger, entries } = captureEntries();
     const o: Record<string, unknown> = { n: 5n };
     o['self'] = o;
     logger.info('text', o);
@@ -94,7 +86,7 @@ describe('log calls that used to throw', () => {
   test('pretty JsonFormatter and formatObject survive cycles', () => {
     const o: Record<string, unknown> = {};
     o['self'] = o;
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     logger.info('x', { o });
     expect(new JsonFormatter({ pretty: true }).format(entries[0]!)).toContain('[Circular]');
     expect(formatObject(o, false)).toContain('[Circular]');
@@ -103,14 +95,14 @@ describe('log calls that used to throw', () => {
 
 describe('error serialization', () => {
   test('keeps own enumerable properties like code and statusCode', () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     const err = Object.assign(new Error('declined'), { code: 'E_CARD', statusCode: 402 });
     logger.error('payment failed', err);
     expect(line(entries).err).toMatchObject({ name: 'Error', message: 'declined', code: 'E_CARD', statusCode: 402 });
   });
 
   test('serializes the cause chain', () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     const root = Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
     const err = new Error('payment failed', { cause: new Error('gateway timeout', { cause: root }) });
     logger.error(err);
@@ -122,13 +114,13 @@ describe('error serialization', () => {
   });
 
   test('a non-Error cause is written as is', () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     logger.error(new Error('failed', { cause: { retry: 3 } }));
     expect(line(entries).err.cause).toEqual({ retry: 3 });
   });
 
   test('a cyclic cause chain stops at the depth limit', () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     const a = new Error('a');
     const b = new Error('b', { cause: a });
     (a as { cause?: unknown }).cause = b;
@@ -144,7 +136,7 @@ describe('error serialization', () => {
     class PaymentError extends Error {
       constructor(message: string) { super(message); this.name = 'PaymentError'; }
     }
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     logger.error(new PaymentError('declined'));
     const out = line(entries).err;
     expect(out.name).toBe('PaymentError');
@@ -152,7 +144,7 @@ describe('error serialization', () => {
   });
 
   test('an error property holding a cycle still writes the line', () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true });
     const request: Record<string, unknown> = { method: 'GET' };
     request['self'] = request;
     logger.error(Object.assign(new Error('boom'), { request }));
@@ -162,7 +154,7 @@ describe('error serialization', () => {
 
 describe('child loggers', () => {
   test('share the parent level cache but not one from configure()', () => {
-    const { logger, entries } = capture({ enableStructuredOutput: true, minLevel: 'info' });
+    const { logger, entries } = captureEntries({ enableStructuredOutput: true, minLevel: 'info' });
     const child = logger.child({ a: 1 });
     child.debug('hidden');
     child.info('shown');

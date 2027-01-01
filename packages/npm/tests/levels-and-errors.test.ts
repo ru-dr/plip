@@ -1,25 +1,10 @@
-import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, test, expect } from 'bun:test';
 import { createPlip, LOG_LEVEL_SEVERITY, levelsAtOrAbove, meetsMinLevel } from '../src/core/index.js';
 import type { Transport } from '../src/types/transport.js';
+import { captureConsole } from './helpers.js';
 
 describe('Level severity', () => {
-  let consoleLogs: string[] = [];
-  const originalLog = console.log;
-  const originalWarn = console.warn;
-  const originalError = console.error;
-
-  beforeEach(() => {
-    consoleLogs = [];
-    console.log = (...args: any[]) => consoleLogs.push(args.join(' '));
-    // warn and error fall back to console.warn / console.error.
-    console.warn = console.error = console.log;
-  });
-
-  afterEach(() => {
-    console.log = originalLog;
-    console.warn = originalWarn;
-    console.error = originalError;
-  });
+  const consoleLogs = captureConsole();
 
   test('ranks levels from trace up to error', () => {
     expect(LOG_LEVEL_SEVERITY.trace).toBeLessThan(LOG_LEVEL_SEVERITY.debug);
@@ -163,23 +148,7 @@ describe('Transport error handling', () => {
 });
 
 describe('Request ids', () => {
-  let consoleLogs: string[] = [];
-  const originalLog = console.log;
-  const originalWarn = console.warn;
-  const originalError = console.error;
-
-  beforeEach(() => {
-    consoleLogs = [];
-    console.log = (...args: any[]) => consoleLogs.push(args.join(' '));
-    // warn and error fall back to console.warn / console.error.
-    console.warn = console.error = console.log;
-  });
-
-  afterEach(() => {
-    console.log = originalLog;
-    console.warn = originalWarn;
-    console.error = originalError;
-  });
+  const consoleLogs = captureConsole();
 
   test('a context requestId is used verbatim', async () => {
     const logger = createPlip({ devOnly: false, includeRequestId: true, enableStructuredOutput: true });

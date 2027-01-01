@@ -1,21 +1,11 @@
 import { describe, test, expect } from 'bun:test';
-import { createPlip } from '../src/core/index.js';
 import { NextJSAdapter, ReactAdapter, createReactLogger } from '../src/adapters/index.js';
 import type { RequestLike } from '../src/adapters/nextjs.js';
-import type { FormattedLogEntry } from '../src/types/config.js';
-import type { Logger } from '../src/types/logger.js';
-
-function capturingLogger(): { logger: Logger; entries: FormattedLogEntry[] } {
-  const entries: FormattedLogEntry[] = [];
-  const logger = createPlip({ devOnly: false, enableColors: false });
-  logger.clearTransports();
-  logger.addTransport({ name: 'capture', log: entry => { entries.push(entry); } });
-  return { logger, entries };
-}
+import { captureEntries } from './helpers.js';
 
 describe('ReactAdapter', () => {
   test('useLogger attaches the component name as context', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const adapter = new ReactAdapter(logger);
 
     adapter.useLogger('UserCard').info('rendered');
@@ -24,14 +14,14 @@ describe('ReactAdapter', () => {
   });
 
   test('useLogger returns the base logger when nothing would be added', () => {
-    const { logger } = capturingLogger();
+    const { logger } = captureEntries();
     const adapter = new ReactAdapter(logger, { includeComponentName: false, includeProps: false });
 
     expect(adapter.useLogger('UserCard')).toBe(logger);
   });
 
   test('props are redacted and simplified when included', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const adapter = new ReactAdapter(logger, { includeProps: true });
 
     adapter.useLogger('Login', {
@@ -52,7 +42,7 @@ describe('ReactAdapter', () => {
   });
 
   test('withErrorBoundary logs the component stack', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const adapter = new ReactAdapter(logger);
 
     adapter.withErrorBoundary('Page').onError(new Error('render failed'), {
@@ -66,7 +56,7 @@ describe('ReactAdapter', () => {
   });
 
   test('lifecycle hooks are inert unless logLifecycle is enabled', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
 
     expect(new ReactAdapter(logger).withLifecycle('Widget')).toEqual({});
 
@@ -84,7 +74,7 @@ describe('ReactAdapter', () => {
   });
 
   test('withPerformance times a render', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const adapter = new ReactAdapter(logger);
     const perf = adapter.withPerformance('Chart');
 
@@ -97,7 +87,7 @@ describe('ReactAdapter', () => {
   });
 
   test('createReactLogger exposes the adapter surface', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const react = createReactLogger(logger, { logLifecycle: true });
 
     react.useLogger('Nav').info('hi');
@@ -125,7 +115,7 @@ describe('NextJSAdapter', () => {
   });
 
   test('withRequest adds method, url and pathname', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
 
     new NextJSAdapter(logger).withRequest(request()).info('handled');
 
@@ -137,14 +127,14 @@ describe('NextJSAdapter', () => {
   });
 
   test('withRequest returns the base logger when disabled', () => {
-    const { logger } = capturingLogger();
+    const { logger } = captureEntries();
     const adapter = new NextJSAdapter(logger, { includeRequestInfo: false });
 
     expect(adapter.withRequest(request())).toBe(logger);
   });
 
   test('sensitive headers are redacted', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
 
     new NextJSAdapter(logger).withRequest(request()).info('handled');
 
@@ -155,7 +145,7 @@ describe('NextJSAdapter', () => {
   });
 
   test('reads headers from a Map and from a plain object', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const adapter = new NextJSAdapter(logger, { includeUserAgent: true, sanitizeHeaders: false });
 
     adapter.withRequest(request({ headers: new Map([['user-agent', 'from-map']]) })).info('a');
@@ -166,7 +156,7 @@ describe('NextJSAdapter', () => {
   });
 
   test('falls back to forwarding headers for the client ip', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const adapter = new NextJSAdapter(logger, { includeIP: true });
 
     adapter.withRequest(request()).info('a');
@@ -177,7 +167,7 @@ describe('NextJSAdapter', () => {
   });
 
   test('an inbound x-request-id wins over a generated one', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const headers = new Headers({ 'x-request-id': 'inbound-id' });
 
     new NextJSAdapter(logger).withRequest(request({ headers })).info('a');
@@ -188,7 +178,7 @@ describe('NextJSAdapter', () => {
   });
 
   test('middleware logs start and completion', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const handle = new NextJSAdapter(logger).middleware();
 
     const { onComplete } = handle(request());
@@ -200,7 +190,7 @@ describe('NextJSAdapter', () => {
   });
 
   test('middleware reports a failure as an error', () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const handle = new NextJSAdapter(logger).middleware();
 
     handle(request()).onComplete(undefined, new Error('handler blew up'));
@@ -212,7 +202,7 @@ describe('NextJSAdapter', () => {
   });
 
   test('withAPIRoute logs success and rethrows failures', async () => {
-    const { logger, entries } = capturingLogger();
+    const { logger, entries } = captureEntries();
     const adapter = new NextJSAdapter(logger);
 
     const ok = adapter.withAPIRoute(async (_req: ReturnType<typeof request>) => 'result');

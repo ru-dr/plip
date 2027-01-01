@@ -1,8 +1,9 @@
-/**
- * `JSON.stringify` that never throws. The native call runs first; only if it
- * throws does a slower pass run, writing cycles as `"[Circular]"` and BigInts
- * as decimal strings.
- */
+/** Written in place of a value that could not be read or serialized. */
+export function unserializable(error: unknown): string {
+  return `[Unserializable: ${error instanceof Error ? error.message : String(error)}]`;
+}
+
+/** `JSON.stringify` that never throws. Cycles become `"[Circular]"`, BigInts decimal strings. */
 export function safeStringify(value: unknown, indent?: number): string | undefined {
   try {
     return indent === undefined ? JSON.stringify(value) : JSON.stringify(value, null, indent);
@@ -10,8 +11,7 @@ export function safeStringify(value: unknown, indent?: number): string | undefin
     try {
       return JSON.stringify(value, safeReplacer(), indent);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      return JSON.stringify(`[Unserializable: ${reason}]`);
+      return JSON.stringify(unserializable(error));
     }
   }
 }
@@ -23,8 +23,8 @@ class ReturnArgument {
 }
 
 /**
- * Remembers on a redacted copy which object it stands for, in a private field
- * of the copy itself. A WeakMap does the same but made redaction 15-25% slower.
+ * Stores a copy's original in a private field added to the copy itself.
+ * A WeakMap would do the same but made redaction 15-25% slower.
  */
 class CopyMark extends ReturnArgument {
   #original: object;
@@ -39,7 +39,7 @@ class CopyMark extends ReturnArgument {
   }
 }
 
-/** Lets a cycle back to `original` be recognised from inside `copy`. */
+/** Makes a reference to `original` inside `copy` count as a cycle. */
 export function markCopy(copy: object, original: object): void {
   new CopyMark(copy, original);
 }

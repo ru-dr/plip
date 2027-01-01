@@ -50,7 +50,6 @@ function dimmed(code: number): ColorFn {
 const fg = {} as Record<FgName, ColorFn>;
 for (const name of Object.keys(FG_CODES) as FgName[]) fg[name] = sgr(FG_CODES[name], 39);
 
-/** Per-level colors, plus the general-purpose styles re-exported by the package. */
 export const colors = {
   info: fg.cyan,
   infoDim: dimmed(FG_CODES.cyan),
@@ -100,18 +99,15 @@ export const cyan = /*#__PURE__*/ colorFunction(fg.cyan);
 export const gray = /*#__PURE__*/ colorFunction(fg.gray);
 export const brightBlue = /*#__PURE__*/ colorFunction(fg.brightBlue);
 
-/** Removes ANSI SGR escape sequences from `text`. */
 export function stripColors(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/\x1b\[[0-9;]*m/g, '');
 }
 
-/** Reports whether `text` contains ANSI escape sequences. */
 export function hasColors(text: string): boolean {
   return text !== stripColors(text);
 }
 
-/** Token colors shared by both JSON highlighters. */
 const JSON_PALETTE = {
   key: 'blue',
   string: 'green',
@@ -154,10 +150,8 @@ const NULL_OPEN = sgrSeq(FG_CODES[JSON_PALETTE.null]);
 const NUMBER_OPEN = sgrSeq(FG_CODES[JSON_PALETTE.number]);
 
 /**
- * Same output as `highlightJson`, but valid only for `JSON.stringify` output,
- * which lets it find tokens in one regex-free pass: such text has no raw escape
- * characters (so no reset needs re-opening) and every key is directly followed
- * by its colon.
+ * `highlightJson` without the regex, for `JSON.stringify` output only: it relies
+ * on such text having no raw escape characters and no space before a colon.
  */
 export function highlightStringifiedJson(json: string): string {
   let out = '';

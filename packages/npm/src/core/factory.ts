@@ -17,13 +17,24 @@ function setOptions(config: Partial<PlipConfig>): Partial<PlipConfig> {
 
 export class PlipLoggerFactory implements LoggerFactory {
   create(config: Partial<PlipConfig> = {}): Logger {
+    return this.build(config, config.enabledLevels == null);
+  }
+
+  createSSRLogger(overrides: Partial<PlipConfig> = {}): Logger {
+    return this.build(createSSRConfig(overrides), overrides.enabledLevels == null);
+  }
+
+  createCSRLogger(overrides: Partial<PlipConfig> = {}): Logger {
+    return this.build(createCSRConfig(overrides), overrides.enabledLevels == null);
+  }
+
+  private build(config: Partial<PlipConfig>, enableCustomLevels: boolean): Logger {
     const resolved: ResolvedPlipConfig = {
       ...defaultConfig,
       ...setOptions(config),
       enableColors: config.enableColors ?? (defaultConfig.enableColors && supportsColor()),
     };
-
-    if (config.enabledLevels == null) {
+    if (enableCustomLevels) {
       resolved.enabledLevels = withCustomLevels(resolved.enabledLevels, resolved.customLevels);
     }
 
@@ -32,22 +43,8 @@ export class PlipLoggerFactory implements LoggerFactory {
       dimColors: { ...defaultTheme.dimColors, ...resolved.theme.dimColors },
     };
 
-    // No `level`/`silent` on the console transport: the logger gates those, and a
-    // snapshot here would desync from levels()/silent() on derived loggers.
+    // No `level` or `silent` here: the logger gates those, and derived loggers change them.
     return new PlipLogger(resolved, theme, {}, [new ConsoleTransport({ name: 'console', buffer: resolved.bufferOutput })]);
-  }
-
-  createSSRLogger(overrides: Partial<PlipConfig> = {}): Logger {
-    return this.createPreset(createSSRConfig(overrides), overrides);
-  }
-
-  createCSRLogger(overrides: Partial<PlipConfig> = {}): Logger {
-    return this.createPreset(createCSRConfig(overrides), overrides);
-  }
-
-  private createPreset(config: ResolvedPlipConfig, overrides: Partial<PlipConfig>): Logger {
-    if (overrides.enabledLevels != null) return this.create(config);
-    return this.create({ ...config, enabledLevels: withCustomLevels(config.enabledLevels, config.customLevels) });
   }
 }
 

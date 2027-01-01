@@ -20,6 +20,8 @@ import subprocess
 import sys
 import time
 
+from common import add_merge_flag, merge_rows, spread_pct, write_results
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(ROOT, ".out")
 
@@ -186,7 +188,6 @@ def merge(old, new):
     """`old` with the rows of `new` replaced or added, in LOGGERS order."""
     if old["runs"] != new["runs"] or any(old["scenarios"][s] != v for s, v in new["scenarios"].items()):
         raise RuntimeError("--merge needs the same --runs and call counts as the existing results")
-    rows = {(r["logger"], r["scenario"]): r for r in old["results"] + new["results"]}
     order = {l[0]: i for i, l in enumerate(LOGGERS)}
     scenarios = list(SCENARIOS)
     languages = {r["language"] for r in new["results"]}
@@ -196,7 +197,8 @@ def merge(old, new):
         "reruns": {**old.get("reruns", {}), **{l: {"date": new["date"], "os": new["machine"]["os"]} for l in languages}},
         "loggers": {k: new["loggers"][k] if k in rerun else v for k, v in old["loggers"].items()},
         "runtimes": {k: new["runtimes"][k] if k in languages else v for k, v in old["runtimes"].items()},
-        "results": sorted(rows.values(), key=lambda r: (order[r["logger"]], scenarios.index(r["scenario"]))),
+        "results": merge_rows(old, new, key=lambda r: (r["logger"], r["scenario"]),
+                              order=lambda r: (order[r["logger"]], scenarios.index(r["scenario"]))),
     }
 
 
@@ -206,8 +208,7 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--scenarios", default="")
     ap.add_argument("--output", default=os.path.join(ROOT, "results.json"))
-    ap.add_argument("--merge", action="store_true",
-                    help="keep the other rows of an existing output file; the rerun is dated per language")
+    add_merge_flag(ap)
     args = ap.parse_args()
 
     loggers = [l for l in LOGGERS if not args.only or l[0] in args.only.split(",")]
@@ -238,7 +239,7 @@ def main():
                 "ns_per_op": statistics.median(x["ns_per_op"] for x in runs),
                 "min_ops_per_sec": min(ops),
                 "max_ops_per_sec": max(ops),
-                "spread_pct": (max(ops) - min(ops)) / statistics.median(ops) * 100,
+                "spread_pct": spread_pct(ops),
                 "peak_rss_mb": statistics.median(x["peak_rss_mb"] for x in runs),
                 "cpu_ns_per_call": statistics.median(x["cpu_ns_per_call"] for x in runs),
                 "bytes_per_line": runs[0]["bytes_per_line"],
@@ -253,11 +254,7 @@ def main():
         **versions(),
         "results": results,
     }
-    if args.merge:
-        with open(args.output) as f:
-            doc = merge(json.load(f), doc)
-    with open(args.output, "w") as f:
-        json.dump(doc, f, indent=2)
+    write_results(args.output, doc, merge if args.merge else None)
     print(f"wrote {args.output} in {round(time.time() - started)}s")
 
 

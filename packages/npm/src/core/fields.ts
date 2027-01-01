@@ -1,26 +1,32 @@
 import type { FieldSerializer, PlipConfig, RedactOptions, SerializedError } from '../types/config.js';
-import { markCopy } from '../utils/safe-json.js';
+import { REDACTED } from '../utils/constants.js';
+import { markCopy, unserializable } from '../utils/safe-json.js';
+import { isFieldObject, serializeError } from './args.js';
 
-export const DEFAULT_CENSOR = '[REDACTED]';
+type Fields = Record<string, unknown>;
+type Censor = (value: unknown, path: string[]) => unknown;
 
-/** What to do at one key. Built once per configuration from `redact` and `serializers`. */
+/** What to do with one key, and with the keys below it. */
 interface Rule {
   serialize?: FieldSerializer;
   redact?: boolean;
-  /** Rules for named keys below this one. */
   keys: Map<string, Rule>;
-  /** Rule for every key below this one (`*`). */
+  /** Applies to every key (`*`). */
   any?: Rule;
 }
 
-type Censor = (value: unknown, path: string[]) => unknown;
-
-/** Returned by the censor to drop the key. */
+/** Returned by a censor to drop the key. */
 const REMOVE = Symbol('remove');
 
 const newRule = (): Rule => ({ keys: new Map() });
 
-/** `a.b`, `a.*.b`, `a[0]`, `a[*].b` and `a["x-y"]` as a list of keys. */
+function childRule(rule: Rule, key: string): Rule {
+  let child = rule.keys.get(key);
+  if (!child) rule.keys.set(key, child = newRule());
+  return child;
+}
+
+/** Splits `a.b`, `a.*.b`, `a[0]`, `a[*].b` and `a["x-y"]` into keys. */
 export function parsePath(path: string): string[] {
   const keys: string[] = [];
   const token = /(?:^|\.)([^.[\]"']+)|\[(?:"([^"]+)"|'([^']+)'|(\d+|\*))\]/y;
@@ -30,124 +36,123 @@ export function parsePath(path: string): string[] {
     keys.push((match[1] ?? match[2] ?? match[3] ?? match[4])!);
     if (token.lastIndex === path.length) return keys;
   }
-  // A path that silently matched nothing would leave the secret in the logs.
+  // Ignoring a malformed path would leave the secret in the logs.
   throw new TypeError(`Plip: invalid redact path ${JSON.stringify(path)}`);
 }
 
-function reason(error: unknown): string {
-  return `[Unserializable: ${error instanceof Error ? error.message : String(error)}]`;
+function createCensor({ censor, remove }: RedactOptions): Censor {
+  if (remove) return () => REMOVE;
+  if (typeof censor === 'function') return (value, path) => censor(value, path.slice());
+  return () => censor ?? REDACTED;
 }
 
-function copyOf(source: object): Record<string, unknown> {
-  const copy = (Array.isArray(source) ? source.slice() : { ...source }) as Record<string, unknown>;
+function copyOf(source: object): Fields {
+  const copy = (Array.isArray(source) ? source.slice() : { ...source }) as Fields;
   markCopy(copy, source);
   return copy;
 }
 
-/**
- * Applies `redact` and `serializers` to logged values. Values are never changed
- * in place: only the objects on the way to a match are copied.
- */
+const hiddenProperty = (value: unknown): PropertyDescriptor => ({ value, enumerable: false, configurable: true, writable: true });
+
+/** An error of the same type as `error` that carries only the values in `safe`. */
+function standInError(error: Error, original: SerializedError, safe: SerializedError): Error {
+  const message = String(safe.message ?? '');
+  let { stack } = safe;
+  // The stack repeats the message, which may be what was hidden.
+  if (typeof stack === 'string' && original.message !== '' && message !== original.message) {
+    stack = stack.replaceAll(original.message, () => message);
+  }
+  const standIn = Object.create(Object.getPrototypeOf(error) as object, Object.getOwnPropertyDescriptors({ ...safe })) as Error;
+  return Object.defineProperties(standIn, {
+    name: hiddenProperty(safe.name ?? 'Error'),
+    message: hiddenProperty(message),
+    // Set even when undefined: some engines have a `stack` getter on the prototype.
+    stack: hiddenProperty(stack),
+  });
+}
+
+/** Applies `redact` and `serializers`. Copies the objects it changes, never the caller's. */
 export class FieldTransform {
   private readonly root = newRule();
   private readonly censor: Censor;
 
-  constructor(redact: RedactOptions | undefined, serializers: Record<string, FieldSerializer> | undefined) {
-    const censor = redact?.censor ?? DEFAULT_CENSOR;
-    this.censor = redact?.remove ? () => REMOVE : typeof censor === 'function' ? (value, path) => censor(value, path.slice()) : () => censor;
+  constructor(redact: RedactOptions, serializers: Record<string, FieldSerializer>) {
+    this.censor = createCensor(redact);
 
-    for (const key of Object.keys(serializers ?? {})) {
-      this.child(this.root, key).serialize = serializers![key];
+    for (const [key, serialize] of Object.entries(serializers)) {
+      childRule(this.root, key).serialize = serialize;
     }
-    for (const path of redact?.paths ?? []) {
+    for (const path of redact.paths) {
       let rule = this.root;
       for (const key of parsePath(path)) {
-        rule = key === '*' ? (rule.any ??= newRule()) : this.child(rule, key);
+        rule = key === '*' ? (rule.any ??= newRule()) : childRule(rule, key);
       }
       rule.redact = true;
     }
   }
 
-  /** A context or plain-object argument. */
-  fields(fields: Record<string, unknown>): Record<string, unknown> {
+  /** One argument of a log call. */
+  argument(arg: unknown): unknown {
+    if (arg === null || typeof arg !== 'object') return arg;
+    if (arg instanceof Error) return this.error(arg);
+    return isFieldObject(arg) ? this.fields(arg) : this.messageObject(arg);
+  }
+
+  fields(fields: Fields): Fields {
     try {
-      return this.apply(fields, this.root, []) as Record<string, unknown>;
+      return this.apply(fields, this.root, []) as Fields;
     } catch (error) {
-      return { _fields: reason(error) };
+      return { _fields: unserializable(error) };
     }
   }
 
-  /**
-   * An `Error` argument, given with its serialized form. Paths start with `err`.
-   * Returns a stand-in error when something changed, so the text output, which
-   * prints the stack, is covered as well.
-   */
-  error(error: Error, serialized: SerializedError): Error {
-    let result: SerializedError = serialized;
+  private error(error: Error): Error {
+    const serialized = serializeError(error);
+    let safe = serialized;
     try {
       for (const rule of [this.root.keys.get('err'), this.root.any]) {
-        if (rule?.redact) result = { name: error.name, message: DEFAULT_CENSOR };
-        else if (rule) result = this.apply(result, rule, ['err']) as SerializedError;
+        if (rule?.redact) safe = { name: error.name, message: REDACTED };
+        else if (rule) safe = this.apply(safe, rule, ['err']) as SerializedError;
       }
     } catch (failure) {
-      result = { name: error.name, message: reason(failure) };
+      safe = { name: error.name, message: unserializable(failure) };
     }
-    if (result === serialized) return error;
-
-    const safe = Object.create(Object.getPrototypeOf(error) as object, Object.getOwnPropertyDescriptors({ ...result })) as Error;
-    const message = String(result.message ?? '');
-    // The stack starts with the message, which may be what was hidden.
-    const stack = typeof result.stack === 'string' && message !== serialized.message && serialized.message !== ''
-      ? result.stack.replaceAll(serialized.message, () => message)
-      : result.stack;
-    // `stack` is set even when it was removed: some engines have a getter on the prototype.
-    for (const [key, value] of [['name', result.name ?? 'Error'], ['message', message], ['stack', stack]] as const) {
-      Object.defineProperty(safe, key, { value, enumerable: false, configurable: true, writable: true });
-    }
-    return safe;
+    return safe === serialized ? error : standInError(error, serialized, safe);
   }
 
-  /** Any other object argument, which is written as JSON inside the message. */
-  argument(value: object): unknown {
-    let result: unknown;
+  /** An array or class instance, which is written as JSON inside the message. */
+  private messageObject(value: object): unknown {
     try {
-      result = this.apply(value, this.root, []);
+      const result = this.apply(value, this.root, []);
+      if (result === value || Array.isArray(result)) return result;
+      // A bare plain object would be merged into the fields.
+      return { toJSON: () => result };
     } catch (error) {
-      return reason(error);
+      return unserializable(error);
     }
-    if (result === value || Array.isArray(result)) return result;
-    // Wrapped so that the logger still treats it as message text and not as fields.
-    return { toJSON: () => result };
   }
 
-  private child(rule: Rule, key: string): Rule {
-    let next = rule.keys.get(key);
-    if (!next) rule.keys.set(key, next = newRule());
-    return next;
-  }
-
-  /**
-   * `value`, or a copy of it when a rule below changed something. `path` is one
-   * array for the whole walk; the censor gets a copy.
-   */
+  /** Returns `value` itself when no rule changed anything below it. */
   private apply(value: unknown, rule: Rule, path: string[]): unknown {
     if (value === null || typeof value !== 'object') return value;
-    // Rules match what ends up in the output, so toJSON runs first.
+    // Rules match the output, so toJSON runs first.
     const { toJSON } = value as { toJSON?: unknown };
     const source: unknown = typeof toJSON === 'function' ? toJSON.call(value, path[path.length - 1] ?? '') : value;
     if (source === null || typeof source !== 'object') return source;
 
-    let result = source as Record<string, unknown>;
-    const visit = (key: string, next: Rule): void => {
-      let changed: unknown;
+    let result = source as Fields;
+    const visit = (key: string, keyRule: Rule): void => {
       let current: unknown;
-      const depth = path.push(key);
+      let changed: unknown;
+      path.push(key);
+      const depth = path.length;
       try {
         current = result[key];
-        changed = this.change(current, next, path);
+        changed = this.change(current, keyRule, path);
       } catch (error) {
-        changed = reason(error);
+        changed = unserializable(error);
       }
+      // Also drops keys that a throw further down left behind.
       path.length = depth - 1;
       if (changed === current) return;
       if (result === source) result = copyOf(source);
@@ -155,8 +160,8 @@ export class FieldTransform {
       else result[key] = changed;
     };
 
-    for (const [key, next] of rule.keys) {
-      if (Object.hasOwn(result, key)) visit(key, next);
+    for (const [key, keyRule] of rule.keys) {
+      if (Object.hasOwn(result, key)) visit(key, keyRule);
     }
     if (rule.any) {
       for (const key of Object.keys(result)) visit(key, rule.any);
@@ -171,9 +176,10 @@ export class FieldTransform {
   }
 }
 
-/** Null when neither option is set, so that loggers without them skip this entirely. */
-export function createFieldTransform({ redact, serializers }: Partial<PlipConfig>): FieldTransform | null {
-  const options = Array.isArray(redact) ? { paths: redact } : redact;
-  const active = (options?.paths.length ?? 0) > 0 || (serializers !== undefined && Object.keys(serializers).length > 0);
-  return active ? new FieldTransform(options, serializers) : null;
+/** Null when neither option is set, so loggers without them skip the work. */
+export function createFieldTransform(config: Partial<PlipConfig>): FieldTransform | null {
+  const redact = Array.isArray(config.redact) ? { paths: config.redact } : config.redact ?? { paths: [] };
+  const serializers = config.serializers ?? {};
+  const unused = redact.paths.length === 0 && Object.keys(serializers).length === 0;
+  return unused ? null : new FieldTransform(redact, serializers);
 }

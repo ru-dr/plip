@@ -1,27 +1,10 @@
-import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { test, expect, describe } from "bun:test";
 import { plip, createPlip } from '../src/core/index.js';
 import { colors, hasColors } from "../src/utils/colors.js";
 import type { Logger } from "../src/types/logger.js";
+import { captureConsole } from './helpers.js';
 
-let consoleLogs: string[] = [];
-const originalLog = console.log;
-const originalWarn = console.warn;
-const originalError = console.error;
-
-beforeEach(() => {
-  consoleLogs = [];
-  console.log = (...args: any[]) => {
-    consoleLogs.push(args.join(" "));
-  };
-  // warn and error fall back to console.warn / console.error.
-  console.warn = console.error = console.log;
-});
-
-afterEach(() => {
-  console.log = originalLog;
-  console.warn = originalWarn;
-  console.error = originalError;
-});
+const consoleLogs = captureConsole();
 
 describe("plip logger", () => {
   test("basic logging methods work", () => {

@@ -1,5 +1,5 @@
 import type { Logger, LogTimer } from '../types/logger.js';
-import { REDACTED } from './shared.js';
+import { REDACTED } from '../utils/constants.js';
 
 export interface ReactLoggerOptions {
   includeComponentName?: boolean;

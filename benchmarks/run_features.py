@@ -39,6 +39,10 @@ def run(case, build=None):
         return float(f.read())
 
 
+def print_change(case, before, after):
+    print(f"  {case:20} {before:7.0f} -> {after:7.0f} ns  {(after / before - 1) * 100:+.1f}%")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=9)
@@ -54,12 +58,10 @@ def main():
     if args.before:
         print("Features off, before -> after")
         for c in OFF:
-            b, a = ns[(c, args.before)], ns[(c, None)]
-            print(f"  {c:20} {b:7.0f} -> {a:7.0f} ns  {(a / b - 1) * 100:+.1f}%")
+            print_change(c, ns[(c, args.before)], ns[(c, None)])
     print("Feature on, compared with the same call without it")
     for c, base in ON.items():
-        b, a = ns[(base, None)], ns[(c, None)]
-        print(f"  {c:20} {b:7.0f} -> {a:7.0f} ns  {(a / b - 1) * 100:+.1f}%")
+        print_change(c, ns[(base, None)], ns[(c, None)])
     with open(os.path.join(ROOT, "features-results.json"), "w") as f:
         json.dump({"runs": args.runs, "calls": N, "ns_per_line": {c: round(v, 1) for (c, b), v in ns.items() if b is None}}, f, indent=2)
 

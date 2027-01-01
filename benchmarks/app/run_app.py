@@ -22,6 +22,9 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BENCH = os.path.dirname(ROOT)
+sys.path.insert(0, BENCH)
+from common import add_merge_flag, merge_rows, spread_pct, write_results  # noqa: E402
+
 OUT_DIR = os.path.join(ROOT, ".out")
 BOMBARDIER = os.path.join(ROOT, "bin", "bombardier")
 SERVER_CPU = "2"
@@ -156,12 +159,11 @@ def merge(old, new):
     """`old` with the rows of `new` replaced or added, in APPS order."""
     if old["runs"] != new["runs"] or old["load"] != new["load"]:
         raise RuntimeError("--merge needs the same --runs, --warmup and --duration as the existing results")
-    rows = {r["id"]: r for r in old["results"] + new["results"]}
     order = {a[0]: i for i, a in enumerate(APPS)}
     return {
         **old,
         "reruns": {**old.get("reruns", {}), **{r["language"]: {"date": new["date"]} for r in new["results"]}},
-        "results": sorted(rows.values(), key=lambda r: order[r["id"]]),
+        "results": merge_rows(old, new, key=lambda r: r["id"], order=lambda r: order[r["id"]]),
     }
 
 
@@ -172,8 +174,7 @@ def main():
     ap.add_argument("--warmup", type=int, default=10)
     ap.add_argument("--only", default="")
     ap.add_argument("--output", default=os.path.join(ROOT, "results.json"))
-    ap.add_argument("--merge", action="store_true",
-                    help="keep the other rows of an existing output file; the rerun is dated per language")
+    add_merge_flag(ap)
     args = ap.parse_args()
 
     apps = [a for a in APPS if not args.only or a[0] in args.only.split(",")]
@@ -196,7 +197,7 @@ def main():
             "language": language,
             "logger": logger,
             "rps": statistics.median(rps),
-            "spread_pct": (max(rps) - min(rps)) / statistics.median(rps) * 100,
+            "spread_pct": spread_pct(rps),
             "p50_ms": statistics.median(x["p50_ms"] for x in runs),
             "p99_ms": statistics.median(x["p99_ms"] for x in runs),
             "peak_rss_mb": statistics.median(x["peak_rss_mb"] for x in runs),
@@ -210,11 +211,7 @@ def main():
                  "server_cpus": SERVER_CPU, "loadgen_cpus": LOADGEN_CPUS, "tool": "bombardier"},
         "results": results,
     }
-    if args.merge:
-        with open(args.output) as f:
-            doc = merge(json.load(f), doc)
-    with open(args.output, "w") as f:
-        json.dump(doc, f, indent=2)
+    write_results(args.output, doc, merge if args.merge else None)
     print(f"wrote {args.output} in {round(time.time() - started)}s")
 
 
