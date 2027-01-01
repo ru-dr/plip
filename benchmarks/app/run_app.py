@@ -6,7 +6,7 @@ stderr going to a file on disk. bombardier, pinned to other cores, warms the
 server up, then measures it with 64 keep-alive connections. Afterwards the log
 file must hold one "request handled" line per request served, or the run fails.
 
-Usage: python3 run_app.py [--runs 3] [--only node-none,plip] [--duration 15] [--warmup 10]
+Usage: python3 run_app.py [--runs 3] [--only node-none,plip] [--duration 15] [--warmup 10] [--merge]
 """
 import argparse
 import glob
@@ -50,6 +50,7 @@ APPS = [
     ("winston", "Node.js", "winston", NODE),
     ("plip-buffered", "Node.js", "plip-buffered", NODE),
     ("pino-buffered", "Node.js", "pino-buffered", NODE),
+    ("pino-sync", "Node.js", "pino-sync", NODE),
     ("go-none", "Go", "none", GO),
     ("zap", "Go", "zap", GO),
     ("zerolog", "Go", "zerolog", GO),
@@ -151,6 +152,19 @@ def run_once(app, args):
     }
 
 
+def merge(old, new):
+    """`old` with the rows of `new` replaced or added, in APPS order."""
+    if old["runs"] != new["runs"] or old["load"] != new["load"]:
+        raise RuntimeError("--merge needs the same --runs, --warmup and --duration as the existing results")
+    rows = {r["id"]: r for r in old["results"] + new["results"]}
+    order = {a[0]: i for i, a in enumerate(APPS)}
+    return {
+        **old,
+        "reruns": {**old.get("reruns", {}), **{r["language"]: {"date": new["date"]} for r in new["results"]}},
+        "results": sorted(rows.values(), key=lambda r: order[r["id"]]),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=3)
@@ -158,6 +172,8 @@ def main():
     ap.add_argument("--warmup", type=int, default=10)
     ap.add_argument("--only", default="")
     ap.add_argument("--output", default=os.path.join(ROOT, "results.json"))
+    ap.add_argument("--merge", action="store_true",
+                    help="keep the other rows of an existing output file; the rerun is dated per language")
     args = ap.parse_args()
 
     apps = [a for a in APPS if not args.only or a[0] in args.only.split(",")]
@@ -194,9 +210,12 @@ def main():
                  "server_cpus": SERVER_CPU, "loadgen_cpus": LOADGEN_CPUS, "tool": "bombardier"},
         "results": results,
     }
+    if args.merge:
+        with open(args.output) as f:
+            doc = merge(json.load(f), doc)
     with open(args.output, "w") as f:
         json.dump(doc, f, indent=2)
-    print(f"wrote {args.output} in {doc['duration_sec']}s")
+    print(f"wrote {args.output} in {round(time.time() - started)}s")
 
 
 if __name__ == "__main__":

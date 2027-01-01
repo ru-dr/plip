@@ -1,4 +1,4 @@
-// Dummy checkout service. Usage: PORT=8080 node app.mjs <none|plip|plip-buffered|pino|pino-buffered|winston>
+// Dummy checkout service. Usage: PORT=8080 node app.mjs <none|plip|plip-buffered|pino|pino-buffered|pino-sync|winston>
 // Every request gets a child logger bound to its trace id and logs one line with
 // six fields; every 50th request also logs an error with a fresh stack trace.
 import http from 'node:http';
@@ -20,9 +20,9 @@ async function makeRoot(name) {
       return { info: (m, f) => c.info(m, f), error: (m, e) => c.error(m, e) };
     };
   }
-  if (name === 'pino' || name === 'pino-buffered') {
+  if (name === 'pino' || name === 'pino-buffered' || name === 'pino-sync') {
     const { default: pino } = await import('pino');
-    const dest = name === 'pino-buffered' ? pino.destination({ dest: 1, minLength: 8192, sync: false }) : undefined;
+    const dest = name === 'pino' ? undefined : pino.destination({ dest: 1, minLength: 8192, sync: name === 'pino-sync' });
     const l = pino({ level: 'info', base: null, timestamp: pino.stdTimeFunctions.isoTime }, dest);
     if (dest) process.on('SIGTERM', () => { dest.flushSync(); process.exit(0); });
     return (bound) => {

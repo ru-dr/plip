@@ -15,67 +15,78 @@
       "id": "node-none",
       "language": "Node.js",
       "logger": "none",
-      "rps": 82534.0452276591,
-      "spread_pct": 1.3024333780294322,
-      "p50_ms": 0.844,
-      "p99_ms": 1.213,
-      "peak_rss_mb": 124.39453125,
+      "rps": 85447.58184607992,
+      "spread_pct": 3.815509873314938,
+      "p50_ms": 0.839,
+      "p99_ms": 1.182,
+      "peak_rss_mb": 120.45703125,
       "log_mb_per_run": 0.0
     },
     {
       "id": "plip",
       "language": "Node.js",
       "logger": "plip",
-      "rps": 57771.500117357915,
-      "spread_pct": 9.731298978237952,
-      "p50_ms": 1.065,
-      "p99_ms": 1.637,
-      "peak_rss_mb": 120.01171875,
-      "log_mb_per_run": 320.671124
+      "rps": 56676.91655485563,
+      "spread_pct": 0.7195238185544316,
+      "p50_ms": 1.138,
+      "p99_ms": 1.841,
+      "peak_rss_mb": 123.72265625,
+      "log_mb_per_run": 313.063361
     },
     {
       "id": "pino",
       "language": "Node.js",
       "logger": "pino",
-      "rps": 60435.84267701684,
-      "spread_pct": 9.44068415456561,
-      "p50_ms": 1.016,
-      "p99_ms": 1.571,
-      "peak_rss_mb": 128.33984375,
-      "log_mb_per_run": 319.078822
+      "rps": 57605.52592464781,
+      "spread_pct": 8.067396483062161,
+      "p50_ms": 1.066,
+      "p99_ms": 1.907,
+      "peak_rss_mb": 123.1953125,
+      "log_mb_per_run": 309.165423
     },
     {
       "id": "winston",
       "language": "Node.js",
       "logger": "winston",
-      "rps": 47643.94947696264,
-      "spread_pct": 6.670351983431551,
-      "p50_ms": 1.287,
-      "p99_ms": 2.075,
-      "peak_rss_mb": 120.08984375,
-      "log_mb_per_run": 266.675369
+      "rps": 47238.60128663944,
+      "spread_pct": 3.8851366532882152,
+      "p50_ms": 1.282,
+      "p99_ms": 2.313,
+      "peak_rss_mb": 119.87109375,
+      "log_mb_per_run": 259.934947
     },
     {
       "id": "plip-buffered",
       "language": "Node.js",
       "logger": "plip-buffered",
-      "rps": 68483.18839983123,
-      "spread_pct": 2.1337364496136755,
-      "p50_ms": 1.006,
-      "p99_ms": 1.442,
-      "peak_rss_mb": 121.57421875,
-      "log_mb_per_run": 386.56915
+      "rps": 73752.89825148621,
+      "spread_pct": 15.01162454732883,
+      "p50_ms": 0.77,
+      "p99_ms": 1.401,
+      "peak_rss_mb": 124.08203125,
+      "log_mb_per_run": 402.694328
     },
     {
       "id": "pino-buffered",
       "language": "Node.js",
       "logger": "pino-buffered",
-      "rps": 59702.618778007076,
-      "spread_pct": 2.290726355267548,
-      "p50_ms": 1.03,
-      "p99_ms": 1.57,
-      "peak_rss_mb": 123.296875,
-      "log_mb_per_run": 317.053751
+      "rps": 66723.0856216011,
+      "spread_pct": 13.681276688038826,
+      "p50_ms": 0.921,
+      "p99_ms": 1.433,
+      "peak_rss_mb": 124.19140625,
+      "log_mb_per_run": 341.380194
+    },
+    {
+      "id": "pino-sync",
+      "language": "Node.js",
+      "logger": "pino-sync",
+      "rps": 67843.29402726532,
+      "spread_pct": 13.198730505917489,
+      "p50_ms": 0.844,
+      "p99_ms": 1.525,
+      "peak_rss_mb": 123.05859375,
+      "log_mb_per_run": 357.398083
     },
     {
       "id": "go-none",
@@ -220,5 +231,10 @@
       "peak_rss_mb": 41.0234375,
       "log_mb_per_run": 336.403622
     }
-  ]
+  ],
+  "reruns": {
+    "Node.js": {
+      "date": "2026-12-30"
+    }
+  }
 }

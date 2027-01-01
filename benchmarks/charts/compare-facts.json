@@ -1,0 +1,181 @@
+{
+ "survive": {
+  "plip-buffered": {
+   "normal": [
+    10,
+    10,
+    10
+   ],
+   "exit": [
+    10,
+    10,
+    10
+   ],
+   "throw": [
+    10,
+    10,
+    10
+   ],
+   "SIGTERM": [
+    10,
+    10,
+    10
+   ],
+   "SIGKILL": [
+    0,
+    0,
+    0
+   ]
+  },
+  "plip": {
+   "normal": [
+    10,
+    10,
+    10
+   ],
+   "exit": [
+    10,
+    10,
+    10
+   ],
+   "throw": [
+    10,
+    10,
+    10
+   ],
+   "SIGTERM": [
+    10,
+    10,
+    10
+   ],
+   "SIGKILL": [
+    10,
+    10,
+    10
+   ]
+  },
+  "pino": {
+   "normal": [
+    10,
+    10,
+    10
+   ],
+   "exit": [
+    10,
+    10,
+    10
+   ],
+   "throw": [
+    10,
+    10,
+    10
+   ],
+   "SIGTERM": [
+    1,
+    1,
+    1
+   ],
+   "SIGKILL": [
+    1,
+    1,
+    1
+   ]
+  },
+  "pino-buffered": {
+   "normal": [
+    10,
+    10,
+    10
+   ],
+   "exit": [
+    10,
+    10,
+    10
+   ],
+   "throw": [
+    10,
+    10,
+    10
+   ],
+   "SIGTERM": [
+    0,
+    0,
+    0
+   ],
+   "SIGKILL": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pino-sync": {
+   "normal": [
+    0,
+    0,
+    0
+   ],
+   "exit": [
+    0,
+    0,
+    0
+   ],
+   "throw": [
+    0,
+    0,
+    0
+   ],
+   "SIGTERM": [
+    0,
+    0,
+    0
+   ],
+   "SIGKILL": [
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "writes": {
+  "plip-buffered": 218,
+  "plip": 20000,
+  "pino": 206,
+  "pino-buffered": 206,
+  "pino-sync": 402
+ },
+ "sample": {
+  "plip-buffered": "{\"timestamp\":\"2026-12-31T04:27:42.829Z\",\"level\":\"info\",\"message\":\"request handled\",\"method\":\"GET\",\"path\":\"/api/users/42\",\"status\":200,\"i\":0}",
+  "plip": "{\"timestamp\":\"2026-12-31T04:27:43.976Z\",\"level\":\"info\",\"message\":\"request handled\",\"method\":\"GET\",\"path\":\"/api/users/42\",\"status\":200,\"i\":0}",
+  "pino": "{\"level\":30,\"time\":\"2026-12-31T04:27:45.290Z\",\"method\":\"GET\",\"path\":\"/api/users/42\",\"status\":200,\"i\":0,\"msg\":\"request handled\"}",
+  "pino-buffered": "{\"level\":30,\"time\":\"2026-12-31T04:27:46.597Z\",\"method\":\"GET\",\"path\":\"/api/users/42\",\"status\":200,\"i\":0,\"msg\":\"request handled\"}"
+ },
+ "idle": {
+  "plip-buffered": true,
+  "plip": true,
+  "pino": true,
+  "pino-buffered": false,
+  "pino-sync": false
+ },
+ "why": [
+  [
+   "plip-buffered",
+   "plip, whole call",
+   837.5
+  ],
+  [
+   "pino",
+   "pino, output discarded",
+   1063.3
+  ],
+  [
+   "pino",
+   "pino, sync 8 KB, patched",
+   1468.0
+  ],
+  [
+   "pino",
+   "pino, sync 8 KB",
+   1966.2
+  ]
+ ]
+}

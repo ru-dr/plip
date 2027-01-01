@@ -1,0 +1,20 @@
+{
+  "runs": 7,
+  "calls": 200000,
+  "ns_per_line": {
+    "fields": 848.6,
+    "nested": 826.8,
+    "new-child": 1185.3,
+    "pino-fields": 1990.4,
+    "pino-nested": 2145.3,
+    "redact": 1048.6,
+    "redact-nested": 1194.3,
+    "redact-new-child": 1347.1,
+    "serializer": 994.4,
+    "custom-level": 847.2,
+    "set-min-level": 826.6,
+    "pino-redact": 2132.4,
+    "pino-redact-nested": 2701.3,
+    "pino-serializer": 1977.8
+  }
+}

@@ -37,12 +37,22 @@ MARK = """<svg viewBox="20 30 450 470" width="{s}" height="{s}" aria-hidden="tru
 <circle cx="226" cy="392" r="92" fill="#C98BFF"/><path d="M208.25 330.09A64.40 64.40 0 0 1 289.42 380.82A135.24 135.24 0 0 0 208.25 330.09Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4.60" stroke-linejoin="round"/>
 </svg>"""
 
-NAMES = {"plip-buffered": "plip, buffered", "pino-buffered": "pino, buffered", "node-none": "no logging",
+NAMES = {"plip-buffered": "plip, buffered", "pino-buffered": "pino, async 8 KB", "pino-sync": "pino, sync 8 KB", "node-none": "no logging",
          "logging": "logging (stdlib)", "slog": "slog (stdlib)"}
 
 
 # Every chart but the social card renders at this width, so they share one text scale on the page.
 WIDTH = 1440
+
+
+def node_date(doc):
+    """The Node.js rows can be newer than the other languages (run.py --merge)."""
+    return doc.get("reruns", {}).get("Node.js", doc)["date"]
+
+
+def all_dates(doc):
+    node = node_date(doc)
+    return doc["date"] if node == doc["date"] else f"{doc['date']}, Node.js {node}"
 
 
 def name(logger):
@@ -133,7 +143,7 @@ def foot(left, right):
 
 def node_micro(micro):
     by = {(r["logger"], r["scenario"]): r for r in micro["results"]}
-    loggers = ["plip-buffered", "plip", "pino", "pino-buffered", "winston"]
+    loggers = ["plip-buffered", "plip", "pino", "pino-buffered", "pino-sync", "winston"]
     groups = [("static", "Message only"), ("fields", "Message + 6 fields"), ("child", "Child logger"),
               ("error", "Error with stack trace")]
     cells = []
@@ -147,8 +157,8 @@ def node_micro(micro):
             f'<div class="grid" style="grid-template-columns:1fr 1fr">{"".join(cells)}</div>' +
             foot(f"Median of {micro['runs']} runs, each logger in a fresh process. "
                  f"{micro['scenarios']['fields']['calls']:,} calls after warmup.",
-                 f"{micro['date']} · {micro['runtimes']['Node.js']}"))
-    return WIDTH, 640, body
+                 f"{node_date(micro)} · {micro['runtimes']['Node.js']}"))
+    return WIDTH, 0, body
 
 
 def height_for(rows, extra=0):
@@ -166,7 +176,7 @@ def micro_languages(micro):
             '<p class="lede">Lines per second, written as JSON to a file on disk by each language\'s usual '
             'structured loggers. Higher is better.</p>'
             f'<div class="grid">{bars(data, fmt_rate, 250, 64)}</div>' +
-            foot(f"Median of {micro['runs']} runs, each logger in a fresh process.", micro["date"]))
+            foot(f"Median of {micro['runs']} runs, each logger in a fresh process.", all_dates(micro)))
     return WIDTH, height_for(data), body
 
 
@@ -183,7 +193,7 @@ def app_cost(app):
             'Throughput with logging on, as a share of the same app with logging off. Higher is better.</p>'
             f'<div class="grid">{bars(data, lambda v: f"{v:.0f}%", 250, 64, scale_max=100)}</div>' +
             foot(f"One CPU core per server, {load['connections']} connections, {load['measure_sec']} s measured, "
-                 f"median of {app['runs']} runs.", app["date"]))
+                 f"median of {app['runs']} runs.", all_dates(app)))
     return WIDTH, height_for(data, 20), body
 
 
@@ -193,7 +203,7 @@ def node_app(app):
     data = [(name(r["id"]) if r["logger"] != "none" else "no logging", r["rps"],
              "base" if r["logger"] == "none" else ("me" if is_plip(r["logger"]) else "")) for r in rows]
     p99 = " · ".join(f"{name(r['id']) if r['logger'] != 'none' else 'no logging'} {r['p99_ms']:.2f} ms"
-                     for r in rows if r["logger"] in ("none", "plip", "plip-buffered", "pino"))
+                     for r in rows if r["logger"] in ("none", "plip", "plip-buffered", "pino", "pino-sync"))
     body = (top("benchmarks") +
             "<h1>Requests per second, Node.js service</h1>"
             '<p class="lede">A checkout endpoint that logs every request through a per-request child logger, '
@@ -201,7 +211,7 @@ def node_app(app):
             f'<div class="grid">{bars(data, fmt_rate, 150, 64)}</div>'
             f'<p class="lede" style="font-size:14px;margin-top:22px">p99 latency: {html.escape(p99)}</p>' +
             foot(f"node:http on one CPU core, {app['load']['connections']} connections, "
-                 f"median of {app['runs']} runs.", app["date"]))
+                 f"median of {app['runs']} runs.", node_date(app)))
     return WIDTH, height_for(data, 40), body
 
 
@@ -267,7 +277,7 @@ def node_table(micro, app):
             ("Requests<br>/sec", True), ("Throughput<br>kept", False), ("p99", False), ("Peak<br>memory", False)]
     groups = [("", 1, False), ("Microbenchmark: message + 6 fields", 5, False), ("Checkout service, one core", 4, True)]
     rows = []
-    for l in ["plip-buffered", "plip", "pino", "pino-buffered", "winston"]:
+    for l in ["plip-buffered", "plip", "pino", "pino-buffered", "pino-sync", "winston"]:
         m, a = by[(l, "fields")], apps[l]
         cpu = fmt_ns(m["cpu_ns_per_call"]) if "cpu_ns_per_call" in m else "–"
         rows.append(([name(l), fmt_rate(m["ops_per_sec"]), fmt_ns(m["ns_per_op"]), cpu, fmt_mb(m["peak_rss_mb"]),
@@ -279,7 +289,7 @@ def node_table(micro, app):
             '<p class="lede">Throughput, time and CPU per call, memory and output size from the microbenchmark; '
             'requests per second, latency and memory from the checkout service.</p>' + table(head, groups, rows) +
             foot("CPU per call counts every thread (GC, JIT, I/O), so it can exceed the time per call. "
-                 f"Medians of {micro['runs']} and {app['runs']} runs.", f"{micro['date']} · {micro['runtimes']['Node.js']}"))
+                 f"Medians of {micro['runs']} and {app['runs']} runs.", f"{node_date(micro)} · {micro['runtimes']['Node.js']}"))
     return WIDTH, 0, body
 
 
@@ -305,7 +315,7 @@ def languages_table(micro, app):
             'every request logged. p99 added is the latency on top of the same app without logging.</p>' +
             table(head, groups, rows) +
             foot("Memory is the whole process, so it mostly reflects the runtime (JVM, V8, CPython). "
-                 "Logback's peak comes from requests queuing on virtual threads under load.", micro["date"]))
+                 "Logback's peak comes from requests queuing on virtual threads under load.", all_dates(micro)))
     return WIDTH, 0, body
 
 
@@ -318,7 +328,7 @@ def cpu_chart(micro):
             '<p class="lede">User + system CPU of the whole process per call, across every thread, for one JSON line '
             'with six fields. Lower is better.</p>'
             f'<div class="grid">{bars(data, fmt_ns, 250, 84)}</div>' +
-            foot(f"Measured around the timed loop only. Median of {micro['runs']} runs.", micro["date"]))
+            foot(f"Measured around the timed loop only. Median of {micro['runs']} runs.", all_dates(micro)))
     return WIDTH, 0, body
 
 
@@ -332,7 +342,7 @@ def latency_chart(app):
             '<p class="lede">p99 latency of the checkout service with logging on, minus the same app with logging off. '
             'Lower is better.</p>'
             f'<div class="grid">{bars(data, lambda v: f"+{v:.2f} ms", 250, 84)}</div>' +
-            foot(f"One CPU core per server, {app['load']['connections']} connections, median of {app['runs']} runs.", app["date"]))
+            foot(f"One CPU core per server, {app['load']['connections']} connections, median of {app['runs']} runs.", all_dates(app)))
     return WIDTH, 0, body
 
 
@@ -345,7 +355,7 @@ def memory_chart(app):
             '<p class="lede">Peak resident memory of the checkout service during the load test. Lower is better. '
             'Logging adds almost nothing on top of what Node.js itself uses.</p>'
             f'<div class="grid">{bars(data, fmt_mb, 150, 70)}</div>' +
-            foot(f"Server process VmHWM, median of {app['runs']} runs.", app["date"]))
+            foot(f"Server process VmHWM, median of {app['runs']} runs.", node_date(app)))
     return WIDTH, 0, body
 
 
@@ -366,7 +376,7 @@ def features(micro):
         ("Runtime dependencies", *(f'<span class="num">{deps[l]}</span>' for l in ["plip", "pino", "winston"])),
         ("Lines a second, message + 6 fields",
          cell(f'<span class="num">{fmt_rate(f("plip")["ops_per_sec"])}</span>', f'{fmt_rate(f("plip-buffered")["ops_per_sec"])} buffered'),
-         f'<span class="num">{fmt_rate(f("pino")["ops_per_sec"])}</span>', f'<span class="num">{fmt_rate(f("winston")["ops_per_sec"])}</span>'),
+         cell(f'<span class="num">{fmt_rate(f("pino")["ops_per_sec"])}</span>', f'{fmt_rate(f("pino-sync")["ops_per_sec"])} with sync 8 KB buffer'), f'<span class="num">{fmt_rate(f("winston")["ops_per_sec"])}</span>'),
         ("Peak memory in that run", *(f'<span class="num">{fmt_mb(f(l)["peak_rss_mb"])}</span>' for l in ["plip", "pino", "winston"])),
         ("TypeScript types included", YES, YES, YES),
         ("JSON lines output", YES, YES, YES),
@@ -375,7 +385,7 @@ def features(micro):
         ("Runs in the browser", YES, YES, NO),
         ("File output with rotation", YES, cell("Separate package", "pino-roll", "no"), YES),
         ("HTTP output with batching", YES, cell("Separate package", None, "no"), YES),
-        ("Redaction of sensitive fields", cell("In the adapters", "Next.js, React", "yes"), YES, cell("Custom format", None, "no")),
+        ("Redaction of sensitive fields", YES, YES, cell("Custom format", None, "no")),
         ("Transports on a worker thread", NO, YES, NO),
         ("Next.js and React adapters", YES, NO, NO),
     ]
@@ -387,7 +397,7 @@ def features(micro):
             '<p class="lede">What each logger does out of the box, with its speed and memory from the benchmarks.</p>'
             + "".join(out) +
             foot("Dependencies count the whole installed tree. \"Separate package\" means an official or common add-on is needed. "
-                 f"pino {micro['loggers']['pino']}, winston {micro['loggers']['winston']}.", micro["date"]))
+                 f"pino {micro['loggers']['pino']}, winston {micro['loggers']['winston']}.", node_date(micro)))
     return WIDTH, 0, body
 
 

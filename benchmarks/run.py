@@ -8,7 +8,7 @@ CPU nanoseconds through $BENCH_RESULT. Peak RSS comes from GNU time. The output
 file's line count is checked against the number of calls, so a logger that
 drops lines fails the run instead of looking fast.
 
-Usage: python3 run.py [--runs 5] [--only plip,pino] [--scenarios static,fields]
+Usage: python3 run.py [--runs 5] [--only plip,pino] [--scenarios static,fields] [--merge]
 """
 import argparse
 import glob
@@ -42,6 +42,7 @@ LOGGERS = [
     ("plip-buffered", "Node.js", NODE),
     ("plip-3.0.0", "Node.js", NODE),
     ("pino-buffered", "Node.js", NODE),
+    ("pino-sync", "Node.js", NODE),
     ("zap", "Go", GO),
     ("zerolog", "Go", GO),
     ("slog", "Go", GO),
@@ -181,12 +182,32 @@ def machine():
     }
 
 
+def merge(old, new):
+    """`old` with the rows of `new` replaced or added, in LOGGERS order."""
+    if old["runs"] != new["runs"] or any(old["scenarios"][s] != v for s, v in new["scenarios"].items()):
+        raise RuntimeError("--merge needs the same --runs and call counts as the existing results")
+    rows = {(r["logger"], r["scenario"]): r for r in old["results"] + new["results"]}
+    order = {l[0]: i for i, l in enumerate(LOGGERS)}
+    scenarios = list(SCENARIOS)
+    languages = {r["language"] for r in new["results"]}
+    rerun = {r["logger"] for r in new["results"]}
+    return {
+        **old,
+        "reruns": {**old.get("reruns", {}), **{l: {"date": new["date"], "os": new["machine"]["os"]} for l in languages}},
+        "loggers": {k: new["loggers"][k] if k in rerun else v for k, v in old["loggers"].items()},
+        "runtimes": {k: new["runtimes"][k] if k in languages else v for k, v in old["runtimes"].items()},
+        "results": sorted(rows.values(), key=lambda r: (order[r["logger"]], scenarios.index(r["scenario"]))),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--only", default="")
     ap.add_argument("--scenarios", default="")
     ap.add_argument("--output", default=os.path.join(ROOT, "results.json"))
+    ap.add_argument("--merge", action="store_true",
+                    help="keep the other rows of an existing output file; the rerun is dated per language")
     args = ap.parse_args()
 
     loggers = [l for l in LOGGERS if not args.only or l[0] in args.only.split(",")]
@@ -232,9 +253,12 @@ def main():
         **versions(),
         "results": results,
     }
+    if args.merge:
+        with open(args.output) as f:
+            doc = merge(json.load(f), doc)
     with open(args.output, "w") as f:
         json.dump(doc, f, indent=2)
-    print(f"wrote {args.output} in {doc['duration_sec']}s")
+    print(f"wrote {args.output} in {round(time.time() - started)}s")
 
 
 if __name__ == "__main__":

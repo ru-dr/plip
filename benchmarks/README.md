@@ -42,20 +42,22 @@ Each language uses its usual form of the call: an object argument in Node.js, ty
 
 ## Configuration
 
-Every logger runs with its standard production JSON setup, writing synchronously to stdout on a single thread. Each one adds an ISO-8601 timestamp, the level and the message. Changes from the defaults:
+Every logger runs with its standard production JSON setup, writing to stdout and logging from a single thread. Each one adds an ISO-8601 timestamp, the level and the message. Changes from the defaults:
 
-- **pino**: `base: null`, which drops the default `pid` and `hostname`, and ISO time instead of epoch milliseconds.
+- **pino**: `base: null`, which drops the default `pid` and `hostname`, and ISO time instead of epoch milliseconds. Its default destination writes asynchronously: lines logged while a write is in flight go out together in the next one. Two more setups are measured:
+  - **pino-buffered**: `pino.destination({ minLength: 8192, sync: false })`, the kind of setup pino's docs suggest for the lowest overhead.
+  - **pino-sync**: `pino.destination({ minLength: 8192, sync: true })`, the fastest pino setup we found. The lines still in its buffer are lost on exit, even a normal one, unless the program calls `flushSync()`.
 - **zap**: production config with ISO-8601 time and caller off. Sampling is off, because it would drop most lines of a tight loop. zap still adds a `stacktrace` at error level, as it does by default.
 - **tracing**: target and span list are off. The span's fields appear under `span`.
 - **Logback**: `LogstashEncoder` defaults, so `@version`, `logger_name`, `thread_name` and `level_value` are included.
-- **plip**: `enableStructuredOutput`, `enableTimestamp`, colors off.
+- **plip**: `enableStructuredOutput`, `enableTimestamp`, colors off. **plip-buffered** adds `bufferOutput: true`.
 
 The output files differ in size because the default records differ. The results list bytes per line for each logger. loguru's `serialize=True` writes the largest records, by far.
 
 ## What to keep in mind
 
 - **Standard output buffering differs by runtime, and each runtime keeps its default here.**
-  - Node.js writes to a file synchronously, once per line.
+  - In Node.js it depends on the logger. plip and winston write through `process.stdout`, which is synchronous for files, and plip makes one write per line. pino writes asynchronously and batches under load: 206 writes for 20,000 lines, against 20,000 for plip and 218 for buffered plip.
   - Go's `os.Stdout` is unbuffered, and Rust's stdout is line-buffered, so both make one system call per line.
   - Java's console appenders flush after every event.
   - Python buffers redirected stdout in blocks, which saves system calls. Python still comes out slowest.
@@ -64,7 +66,7 @@ The output files differ in size because the default records differ. The results 
   - Go and Rust errors have no stack trace, so those loggers write only the message, apart from zap's caller stack.
   - The error scenario therefore does less work in Go and Rust.
 - **Log4j2 through SLF4J writes key/value pairs as strings** (`"status":"200"`). Values pass through the thread context, which stores strings.
-- **Asynchronous modes are not measured.** That covers pino transports, Log4j2 async loggers and Logback's `AsyncAppender`. They move the write off the calling thread and trade durability for latency.
+- **Asynchronous modes are not measured.** That covers pino's worker-thread transports, Log4j2 async loggers and Logback's `AsyncAppender`. They move the write off the calling thread and trade durability for latency.
 - **Multi-threaded contention is not measured.** Each benchmark logs from a single thread.
 - **This is one machine.** Absolute numbers will change on yours. Comparisons within a language hold up better than comparisons across languages.
 
@@ -106,6 +108,11 @@ python3 run.py --runs 3 --only plip,pino,zap --scenarios fields,child
 python3 report.py              # results.json → RESULTS.md
 python3 app/run_app.py         # dummy apps, 3 runs (~25 minutes)
 python3 app/report_app.py      # app/results.json → app/RESULTS.md
+python3 run.py --merge --only plip,pino   # rerun some loggers, keep the other rows
+python3 charts/make_images.py  # results → docs/public/bench/*.png
+python3 run_exit.py            # which lines survive each kind of exit (~15 seconds)
+python3 run_features.py        # cost of redact, serializers and custom levels (~1 minute)
+python3 charts/make_compare.py # results → plip-vs-pino.html
 ```
 
 You need Node.js, Go, Rust, Java 17+ (with `javac`), Python 3.13+, Bun (to build plip) and curl.

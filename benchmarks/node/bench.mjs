@@ -30,10 +30,11 @@ async function makeLogger(name) {
       flush: () => l.flush(),
     };
   }
-  if (name === 'pino' || name === 'pino-buffered') {
+  if (name === 'pino' || name === 'pino-buffered' || name === 'pino-sync') {
     const { default: pino } = await import('pino');
-    // Default: synchronous writes to fd 1. Buffered: 8 KiB batches (sonic-boom's limit is under 16 KiB).
-    const dest = name === 'pino-buffered' ? pino.destination({ dest: 1, minLength: 8192, sync: false }) : undefined;
+    // Default: asynchronous writes to fd 1. Lines logged while a write is in flight go out together in the next one.
+    // pino-buffered: also waits for 8 KiB. pino-sync: waits for 8 KiB, then writes synchronously.
+    const dest = name === 'pino' ? undefined : pino.destination({ dest: 1, minLength: 8192, sync: name === 'pino-sync' });
     const l = pino({ level, base: null, timestamp: pino.stdTimeFunctions.isoTime }, dest);
     return {
       info: (msg, f) => (f ? l.info(f, msg) : l.info(msg)),
